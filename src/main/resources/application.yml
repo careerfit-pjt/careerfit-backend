@@ -1,0 +1,31 @@
+spring:
+  application:
+    name: careerfit-backend
+  config:
+    import: optional:file:.env[.properties]
+
+  datasource:
+    url: ${DB_URL:jdbc:postgresql://localhost:5432/careerfit}
+    username: ${DB_USERNAME:careerfit}
+    password: ${DB_PASSWORD:}
+
+  jpa:
+    hibernate:
+      ddl-auto: validate   # 테이블은 SQL(ERD)로 만들고, JPA는 맞는지 확인만
+    open-in-view: false
+    properties:
+      hibernate:
+        format_sql: true
+
+  jackson:
+    property-naming-strategy: SNAKE_CASE   # JSON 칸 이름 = DB 칸 이름 (API 명세 규칙)
+
+server:
+  port: 8080           # Python AI 서버는 8000
+  servlet:
+    context-path: /api   # 모든 주소 앞에 /api (API 명세 규칙)
+
+careerfit:
+  ai-server:
+  port: 8080           # Python AI 서버는 8000
+    url: ${AI_SERVER_URL:http://localhost:8000}

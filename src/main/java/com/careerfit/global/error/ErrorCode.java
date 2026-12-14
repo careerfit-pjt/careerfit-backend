@@ -1,0 +1,32 @@
+package com.careerfit.global.error;
+
+import org.springframework.http.HttpStatus;
+
+/**
+ * 에러 코드 모음. 새 코드는 API 명세(openapi.yaml)와 같은 이름으로 여기에 추가한다.
+ */
+public enum ErrorCode {
+
+    // 공통
+    VALIDATION_ERROR(HttpStatus.BAD_REQUEST, "입력값을 확인해 주세요."),
+    UNAUTHORIZED(HttpStatus.UNAUTHORIZED, "로그인이 필요해요."),
+    FORBIDDEN(HttpStatus.FORBIDDEN, "권한이 없어요."),
+    NOT_FOUND(HttpStatus.NOT_FOUND, "찾을 수 없어요."),
+    INTERNAL_ERROR(HttpStatus.INTERNAL_SERVER_ERROR, "잠시 후 다시 시도해 주세요.");
+
+    private final HttpStatus status;
+    private final String message;
+
+    ErrorCode(HttpStatus status, String message) {
+        this.status = status;
+        this.message = message;
+    }
+
+    public HttpStatus status() {
+        return status;
+    }
+
+    public String message() {
+        return message;
+    }
+}
