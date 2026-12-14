@@ -27,5 +27,4 @@ server:
 
 careerfit:
   ai-server:
-  port: 8080           # Python AI 서버는 8000
     url: ${AI_SERVER_URL:http://localhost:8000}
