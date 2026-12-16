@@ -9,9 +9,12 @@ spring:
     username: ${DB_USERNAME:careerfit}
     password: ${DB_PASSWORD:}
 
+  flyway:
+    locations: classpath:db/migration
+
   jpa:
     hibernate:
-      ddl-auto: validate   # 테이블은 SQL(ERD)로 만들고, JPA는 맞는지 확인만
+      ddl-auto: validate   # Flyway가 적용한 스키마를 Hibernate가 검증
     open-in-view: false
     properties:
       hibernate:
