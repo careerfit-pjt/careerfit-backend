@@ -6,10 +6,14 @@ import java.util.Map;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.http.ResponseEntity;
+import org.springframework.http.converter.HttpMessageNotReadableException;
+import org.springframework.web.HttpMediaTypeNotSupportedException;
+import org.springframework.web.HttpRequestMethodNotSupportedException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.servlet.resource.NoResourceFoundException;
+import tools.jackson.databind.exc.MismatchedInputException;
 
 /**
  * 모든 예외를 {"error": {...}} 모양으로 바꿔 준다.
@@ -35,10 +39,37 @@ public class GlobalExceptionHandler {
         return ResponseEntity.status(code.status()).body(ErrorResponse.of(code, details));
     }
 
+    @ExceptionHandler(HttpMessageNotReadableException.class)
+    public ResponseEntity<ErrorResponse> handleUnreadableBody(HttpMessageNotReadableException e) {
+        Map<String, Object> details = Map.of("body", "JSON 요청 본문을 확인해 주세요.");
+        if (e.getCause() instanceof MismatchedInputException mismatch && !mismatch.getPath().isEmpty()) {
+            String field = mismatch.getPath().getFirst().getPropertyName();
+            if (field != null) {
+                details = Map.of(field, "입력값의 형식을 확인해 주세요.");
+            }
+        }
+        ErrorCode code = ErrorCode.VALIDATION_ERROR;
+        return ResponseEntity.status(code.status()).body(ErrorResponse.of(code, details));
+    }
+
     /** 없는 주소 → 404 */
     @ExceptionHandler(NoResourceFoundException.class)
     public ResponseEntity<ErrorResponse> handleNotFound(NoResourceFoundException e) {
         ErrorCode code = ErrorCode.NOT_FOUND;
+        return ResponseEntity.status(code.status()).body(ErrorResponse.of(code, null));
+    }
+
+    /** GET /auth/signup처럼 주소는 맞는데 방식이 틀림 → 405 */
+    @ExceptionHandler(HttpRequestMethodNotSupportedException.class)
+    public ResponseEntity<ErrorResponse> handleMethodNotAllowed(HttpRequestMethodNotSupportedException e) {
+        ErrorCode code = ErrorCode.METHOD_NOT_ALLOWED;
+        return ResponseEntity.status(code.status()).body(ErrorResponse.of(code, null));
+    }
+
+    /** Content-Type이 application/json이 아님 → 415 */
+    @ExceptionHandler(HttpMediaTypeNotSupportedException.class)
+    public ResponseEntity<ErrorResponse> handleUnsupportedMediaType(HttpMediaTypeNotSupportedException e) {
+        ErrorCode code = ErrorCode.UNSUPPORTED_MEDIA_TYPE;
         return ResponseEntity.status(code.status()).body(ErrorResponse.of(code, null));
     }
 
