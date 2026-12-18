@@ -56,4 +56,9 @@ public class User {
         this.name = name;
         this.passwordHash = passwordHash;
     }
+
+    /** 로그인에 성공했을 때 (1-02) */
+    public void recordLogin(Instant loggedInAt) {
+        this.lastLoginAt = loggedInAt;
+    }
 }

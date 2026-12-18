@@ -31,3 +31,6 @@ server:
 careerfit:
   ai-server:
     url: ${AI_SERVER_URL:http://localhost:8000}
+  jwt:
+    secret: ${JWT_SECRET:}       # 32바이트 이상. 없으면 서버가 안 뜸 (.env에 넣기)
+    expires-in: 3600             # 토큰 유효 시간(초). 로그인 응답의 expires_in
