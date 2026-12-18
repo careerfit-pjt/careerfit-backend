@@ -3,6 +3,7 @@ package com.careerfit.global.health;
 import java.util.LinkedHashMap;
 import java.util.Map;
 
+import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -16,13 +17,10 @@ import com.careerfit.global.response.ApiResponse;
  * GET /api/health → {"data": {"status": "UP", "db": "UP"}}
  */
 @RestController
+@RequiredArgsConstructor
 public class HealthController {
 
     private final JdbcTemplate jdbcTemplate;
-
-    public HealthController(JdbcTemplate jdbcTemplate) {
-        this.jdbcTemplate = jdbcTemplate;
-    }
 
     @GetMapping("/health")
     public ResponseEntity<ApiResponse<Map<String, String>>> health() {

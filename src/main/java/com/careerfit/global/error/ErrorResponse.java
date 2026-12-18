@@ -11,6 +11,6 @@ public record ErrorResponse(Body error) {
     }
 
     public static ErrorResponse of(ErrorCode code, Map<String, Object> details) {
-        return new ErrorResponse(new Body(code.name(), code.message(), details));
+        return new ErrorResponse(new Body(code.name(), code.getMessage(), details));
     }
 }

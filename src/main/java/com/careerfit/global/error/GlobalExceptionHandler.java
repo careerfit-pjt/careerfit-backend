@@ -3,8 +3,7 @@ package com.careerfit.global.error;
 import java.util.LinkedHashMap;
 import java.util.Map;
 
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.web.HttpMediaTypeNotSupportedException;
@@ -18,15 +17,14 @@ import tools.jackson.databind.exc.MismatchedInputException;
 /**
  * 모든 예외를 {"error": {...}} 모양으로 바꿔 준다.
  */
+@Slf4j
 @RestControllerAdvice
 public class GlobalExceptionHandler {
-
-    private static final Logger log = LoggerFactory.getLogger(GlobalExceptionHandler.class);
 
     @ExceptionHandler(BusinessException.class)
     public ResponseEntity<ErrorResponse> handleBusiness(BusinessException e) {
         ErrorCode code = e.getErrorCode();
-        return ResponseEntity.status(code.status()).body(ErrorResponse.of(code, e.getDetails()));
+        return ResponseEntity.status(code.getStatus()).body(ErrorResponse.of(code, e.getDetails()));
     }
 
     /** @Valid 검사 실패 → 400, details에 칸별 메시지 */
@@ -36,7 +34,7 @@ public class GlobalExceptionHandler {
         e.getBindingResult().getFieldErrors()
                 .forEach(f -> details.putIfAbsent(f.getField(), f.getDefaultMessage()));
         ErrorCode code = ErrorCode.VALIDATION_ERROR;
-        return ResponseEntity.status(code.status()).body(ErrorResponse.of(code, details));
+        return ResponseEntity.status(code.getStatus()).body(ErrorResponse.of(code, details));
     }
 
     @ExceptionHandler(HttpMessageNotReadableException.class)
@@ -49,28 +47,28 @@ public class GlobalExceptionHandler {
             }
         }
         ErrorCode code = ErrorCode.VALIDATION_ERROR;
-        return ResponseEntity.status(code.status()).body(ErrorResponse.of(code, details));
+        return ResponseEntity.status(code.getStatus()).body(ErrorResponse.of(code, details));
     }
 
     /** 없는 주소 → 404 */
     @ExceptionHandler(NoResourceFoundException.class)
     public ResponseEntity<ErrorResponse> handleNotFound(NoResourceFoundException e) {
         ErrorCode code = ErrorCode.NOT_FOUND;
-        return ResponseEntity.status(code.status()).body(ErrorResponse.of(code, null));
+        return ResponseEntity.status(code.getStatus()).body(ErrorResponse.of(code, null));
     }
 
     /** GET /auth/signup처럼 주소는 맞는데 방식이 틀림 → 405 */
     @ExceptionHandler(HttpRequestMethodNotSupportedException.class)
     public ResponseEntity<ErrorResponse> handleMethodNotAllowed(HttpRequestMethodNotSupportedException e) {
         ErrorCode code = ErrorCode.METHOD_NOT_ALLOWED;
-        return ResponseEntity.status(code.status()).body(ErrorResponse.of(code, null));
+        return ResponseEntity.status(code.getStatus()).body(ErrorResponse.of(code, null));
     }
 
     /** Content-Type이 application/json이 아님 → 415 */
     @ExceptionHandler(HttpMediaTypeNotSupportedException.class)
     public ResponseEntity<ErrorResponse> handleUnsupportedMediaType(HttpMediaTypeNotSupportedException e) {
         ErrorCode code = ErrorCode.UNSUPPORTED_MEDIA_TYPE;
-        return ResponseEntity.status(code.status()).body(ErrorResponse.of(code, null));
+        return ResponseEntity.status(code.getStatus()).body(ErrorResponse.of(code, null));
     }
 
     /** 예상 못 한 에러 → 500 (내용은 로그에만, 응답에는 안 보여 줌) */
@@ -78,6 +76,6 @@ public class GlobalExceptionHandler {
     public ResponseEntity<ErrorResponse> handleUnexpected(Exception e) {
         log.error("처리하지 못한 예외", e);
         ErrorCode code = ErrorCode.INTERNAL_ERROR;
-        return ResponseEntity.status(code.status()).body(ErrorResponse.of(code, null));
+        return ResponseEntity.status(code.getStatus()).body(ErrorResponse.of(code, null));
     }
 }

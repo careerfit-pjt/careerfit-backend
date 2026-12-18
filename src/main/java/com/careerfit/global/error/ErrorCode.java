@@ -1,10 +1,14 @@
 package com.careerfit.global.error;
 
+import lombok.Getter;
+import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 
 /**
  * 에러 코드 모음. 새 코드는 API 명세(openapi.yaml)와 같은 이름으로 여기에 추가한다.
  */
+@Getter
+@RequiredArgsConstructor
 public enum ErrorCode {
 
     // 공통
@@ -22,17 +26,4 @@ public enum ErrorCode {
 
     private final HttpStatus status;
     private final String message;
-
-    ErrorCode(HttpStatus status, String message) {
-        this.status = status;
-        this.message = message;
-    }
-
-    public HttpStatus status() {
-        return status;
-    }
-
-    public String message() {
-        return message;
-    }
 }
