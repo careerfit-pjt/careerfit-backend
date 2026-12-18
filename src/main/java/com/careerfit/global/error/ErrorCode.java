@@ -16,7 +16,9 @@ public enum ErrorCode {
     UNSUPPORTED_MEDIA_TYPE(HttpStatus.UNSUPPORTED_MEDIA_TYPE, "JSON 형식으로 보내 주세요."),
     INTERNAL_ERROR(HttpStatus.INTERNAL_SERVER_ERROR, "잠시 후 다시 시도해 주세요."),
 
-    EMAIL_TAKEN(HttpStatus.CONFLICT, "이미 가입한 이메일이에요.");
+    // 회원 (1-01 · 1-02)
+    EMAIL_TAKEN(HttpStatus.CONFLICT, "이미 가입한 이메일이에요."),
+    INVALID_CREDENTIALS(HttpStatus.UNAUTHORIZED, "이메일 또는 비밀번호가 틀렸어요.");
 
     private final HttpStatus status;
     private final String message;
