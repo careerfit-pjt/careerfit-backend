@@ -1,14 +1,13 @@
 package com.careerfit.member.service;
 
 import java.nio.charset.StandardCharsets;
-import java.time.ZoneId;
 import java.util.Locale;
 import java.util.Map;
 
 import com.careerfit.global.error.BusinessException;
 import com.careerfit.global.error.ErrorCode;
 import com.careerfit.member.dto.SignupRequest;
-import com.careerfit.member.dto.SignupResponse;
+import com.careerfit.member.dto.UserResponse;
 import com.careerfit.member.entity.User;
 import com.careerfit.member.repository.UserRepository;
 import lombok.RequiredArgsConstructor;
@@ -23,13 +22,12 @@ import org.springframework.transaction.annotation.Transactional;
 public class SignupService {
 
     private static final int BCRYPT_MAX_PASSWORD_BYTES = 72;
-    private static final ZoneId RESPONSE_ZONE = ZoneId.of("Asia/Seoul");
 
     private final UserRepository users;
     private final PasswordEncoder passwordEncoder;
 
     @Transactional
-    public SignupResponse signup(SignupRequest request) {
+    public UserResponse signup(SignupRequest request) {
         if (request.password().getBytes(StandardCharsets.UTF_8).length > BCRYPT_MAX_PASSWORD_BYTES) {
             throw new BusinessException(ErrorCode.VALIDATION_ERROR,
                     Map.of("password", "비밀번호는 UTF-8 기준 72바이트 이하여야 해요."));
@@ -52,7 +50,6 @@ public class SignupService {
             throw e;
         }
 
-        return new SignupResponse(user.getId(), user.getEmail(), user.getName(), false,
-                null, null, user.getCreatedAt().atZone(RESPONSE_ZONE).toOffsetDateTime());
+        return UserResponse.of(user, false);
     }
 }

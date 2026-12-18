@@ -2,7 +2,7 @@ package com.careerfit.member.controller;
 
 import com.careerfit.global.response.ApiResponse;
 import com.careerfit.member.dto.SignupRequest;
-import com.careerfit.member.dto.SignupResponse;
+import com.careerfit.member.dto.UserResponse;
 import com.careerfit.member.service.SignupService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
@@ -20,7 +20,7 @@ public class SignupController {
 
     @PostMapping("/auth/signup")
     @ResponseStatus(HttpStatus.CREATED)
-    public ApiResponse<SignupResponse> signup(@Valid @RequestBody SignupRequest request) {
+    public ApiResponse<UserResponse> signup(@Valid @RequestBody SignupRequest request) {
         return ApiResponse.of(signupService.signup(request));
     }
 }
