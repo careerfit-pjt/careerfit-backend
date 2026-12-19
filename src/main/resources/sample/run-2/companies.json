@@ -1,0 +1,12 @@
+[
+  {
+    "saramin_company_id": "SAMPLE-C001",
+    "name": "(주)샘플테크",
+    "industry": "IT서비스"
+  },
+  {
+    "saramin_company_id": "SAMPLE-C004",
+    "name": "바다AI랩",
+    "industry": "AI·소프트웨어"
+  }
+]

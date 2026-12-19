@@ -1,0 +1,27 @@
+[
+  {
+    "saramin_company_id": "SAMPLE-C001",
+    "name": "(주)샘플테크",
+    "industry": "IT서비스"
+  },
+  {
+    "saramin_company_id": "SAMPLE-C002",
+    "name": "하늘데이터(주)",
+    "industry": "데이터·분석"
+  },
+  {
+    "saramin_company_id": "SAMPLE-C003",
+    "name": "(주)오렌지커머스",
+    "industry": "이커머스"
+  },
+  {
+    "saramin_company_id": "SAMPLE-C004",
+    "name": "바다AI랩",
+    "industry": null
+  },
+  {
+    "saramin_company_id": "SAMPLE-C005",
+    "name": "(주)가상물류",
+    "industry": "물류·운송"
+  }
+]
