@@ -48,4 +48,36 @@ class CompanyServiceTest {
             });
         }
     }
+
+    @Test
+    void 처음_보는_기업_새로_저장() throws Exception {
+        long before = companyRepository.count();
+
+        companyService.saveAll(read("sample/run-1/companies.json"));
+
+        assertThat(companyRepository.count()).isEqualTo(before + 5);
+        Company sample = companyRepository.findBySaraminCompanyId("SAMPLE-C001").orElseThrow();
+        assertThat(sample.getName()).isEqualTo("(주)샘플테크");
+        assertThat(sample.getIndustry()).isEqualTo("IT서비스");
+    }
+
+    @Test
+    void 같은_기업_두번_들어와도_한줄 () throws Exception {
+        long before = companyRepository.count();
+
+        companyService.saveAll(read("sample/run-1/companies.json"));
+        companyService.saveAll(read("sample/run-1/companies.json"));
+
+        assertThat(companyRepository.count()).isEqualTo(before + 5);
+    }
+
+    @Test
+    void 업종_없이_다시_들어오면_기존_업종_유지() throws Exception {
+        companyService.saveAll(List.of(new CompanyData("TEST-1", "테스트회사", "IT")));
+        companyService.saveAll(List.of(new CompanyData("TEST-1", "테스트회사", null)));
+
+        Company company = companyRepository.findBySaraminCompanyId("TEST-1").orElseThrow();
+        assertThat(company.getIndustry()).isEqualTo("IT");
+    }
+
 }
