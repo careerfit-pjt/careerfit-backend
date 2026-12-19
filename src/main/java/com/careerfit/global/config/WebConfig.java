@@ -25,9 +25,14 @@ public class WebConfig implements WebMvcConfigurer {
 
     @Override
     public void addInterceptors(InterceptorRegistry registry) {
-        // 1-02: 로그인이 필요한 주소는 아직 이 둘뿐. 1-03에서 전체로 넓힌다.
         registry.addInterceptor(authInterceptor)
-                .addPathPatterns("/me", "/auth/logout");
+                .addPathPatterns("/**")
+                .excludePathPatterns(
+                        "/auth/signup",
+                        "/auth/login",
+                        "/health",
+                        "/error"
+                );
     }
 
     @Override
