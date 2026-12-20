@@ -30,12 +30,12 @@ public class GlobalExceptionHandler {
         return ResponseEntity.status(code.getStatus()).body(ErrorResponse.of(code, e.getDetails()));
     }
 
-    /** @Valid 검사 실패 → 400, details에 칸별 메시지 */
+    /** @Valid 검사 실패 → 400, details에 칸별 메시지. 칸 이름은 JSON 과 같게 snake_case (resumeId → resume_id) */
     @ExceptionHandler(MethodArgumentNotValidException.class)
     public ResponseEntity<ErrorResponse> handleValidation(MethodArgumentNotValidException e) {
         Map<String, Object> details = new LinkedHashMap<>();
         e.getBindingResult().getFieldErrors()
-                .forEach(f -> details.putIfAbsent(f.getField(), f.getDefaultMessage()));
+                .forEach(f -> details.putIfAbsent(toSnakeCase(f.getField()), f.getDefaultMessage()));
         ErrorCode code = ErrorCode.VALIDATION_ERROR;
         return ResponseEntity.status(code.getStatus()).body(ErrorResponse.of(code, details));
     }
@@ -103,5 +103,9 @@ public class GlobalExceptionHandler {
         log.error("처리하지 못한 예외", e);
         ErrorCode code = ErrorCode.INTERNAL_ERROR;
         return ResponseEntity.status(code.getStatus()).body(ErrorResponse.of(code, null));
+    }
+
+    private static String toSnakeCase(String field) {
+        return field.replaceAll("([a-z0-9])([A-Z])", "$1_$2").toLowerCase(java.util.Locale.ROOT);
     }
 }
