@@ -2,6 +2,7 @@ package com.careerfit.member.service;
 
 import com.careerfit.global.error.BusinessException;
 import com.careerfit.global.error.ErrorCode;
+import com.careerfit.member.dto.NameChangeRequest;
 import com.careerfit.member.dto.PasswordChangeRequest;
 import com.careerfit.member.dto.UserResponse;
 import com.careerfit.member.entity.User;
@@ -47,5 +48,14 @@ public class MeService {
         }
 
         user.changePassword(passwordEncoder.encode(request.newPassword()), clock.instant());
+    }
+
+    /** PATCH /me 바뀐 회원 정보를 돌려주기 */
+    @Transactional
+    public UserResponse changeName(Long userId, NameChangeRequest request) {
+        User user = users.findById(userId)
+                .orElseThrow(() -> new BusinessException(ErrorCode.UNAUTHORIZED));
+        user.changeName(request.name());
+        return UserResponse.of(user, users.hasProfile(userId));
     }
 }

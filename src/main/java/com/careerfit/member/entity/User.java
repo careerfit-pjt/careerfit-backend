@@ -67,4 +67,9 @@ public class User {
         this.passwordHash = newPasswordHash;
         this.passwordUpdatedAt = changedAt;
     }
+
+    /** 이름을 바꿀때*/
+    public void changeName(String newName) {
+        this.name = newName;
+    }
 }
