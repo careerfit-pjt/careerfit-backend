@@ -121,7 +121,7 @@ public class JobPosting {
 
     /** 다시 수집했을 때 사람인에서 공고가 수정됐는지 여부 */
     public boolean isModified(Instant newModifiedAt) {
-        return !Objects.equals(this.modifiedAt, newModifiedAt);
+        return newModifiedAt == null || !Objects.equals(this.modifiedAt, newModifiedAt);
     }
 
     /** 다시 수집하고 바뀐 내용으로 고침 */
@@ -144,9 +144,12 @@ public class JobPosting {
         this.modifiedAt = data.modifiedAt();
     }
 
-    /** 본문 목록이랑은 따로 들어오니까 새 본문 있을때만 바꾸고 바뀌면 다시 분석 대기 상태 */
+    /** 본문 목록이랑은 따로 들어오니까 새 본문 있을때만 바꾸고 본문이 없거나 빈 글자면 기존 본문 유지, 바뀌면 다시 분석 대기 */
     public void updateRawContent(String newRawContent) {
-        if (newRawContent != null && !newRawContent.equals(this.rawContent)) {
+        if (newRawContent == null || newRawContent.isBlank()) {
+            return;
+        }
+        if (!newRawContent.equals(this.rawContent)) {
             this.rawContent = newRawContent;
             this.parseStatus = "pending";
         }

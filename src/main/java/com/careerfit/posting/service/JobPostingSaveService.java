@@ -1,5 +1,6 @@
 package com.careerfit.posting.service;
 
+import com.careerfit.posting.dto.JobPostingBodyData;
 import com.careerfit.posting.dto.JobPostingData;
 import com.careerfit.posting.entity.Company;
 import com.careerfit.posting.entity.JobPosting;
@@ -34,6 +35,17 @@ public class JobPostingSaveService {
                         posting -> updateIfChanged(posting, data),
                         () -> create(data)
                 );
+    }
+
+    @Transactional
+    public void saveBodies(List<JobPostingBodyData> bodies) {
+        for (JobPostingBodyData body : bodies) {
+            jobPostingRepository.findByExternalId(body.externalId())
+                    .ifPresentOrElse(
+                            posting -> posting.updateRawContent(body.rawContent()),
+                            () -> log.warn("공고 없어서 본문 저장 건너뜀: externalId={}", body.externalId())
+                    );
+        }
     }
 
     /** 변경 업데이트, 본문은 항상 확인 */
