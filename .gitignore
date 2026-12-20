@@ -17,3 +17,6 @@ out/
 # 비밀 값 (절대 커밋 금지)
 .env
 application-local.yml
+
+# 업로드 파일 (2-08 이력서 PDF, careerfit.storage.dir 기본값)
+storage/

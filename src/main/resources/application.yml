@@ -23,8 +23,15 @@ spring:
   jackson:
     property-naming-strategy: SNAKE_CASE   # JSON 칸 이름 = DB 칸 이름 (API 명세 규칙)
 
+  servlet:
+    multipart:
+      max-file-size: 10MB       # 이력서 PDF 한도 (2-08). 넘으면 413 FILE_TOO_LARGE
+      max-request-size: 11MB    # 파일 + 제목
+
 server:
   port: 8080           # Python AI 서버는 8000
+  tomcat:
+    max-swallow-size: 20MB   # 한도를 넘은 업로드에도 연결을 끊지 않고 413 응답을 돌려주려고 (2-08)
   servlet:
     context-path: /api   # 모든 주소 앞에 /api (API 명세 규칙)
 
@@ -34,3 +41,5 @@ careerfit:
   jwt:
     secret: ${JWT_SECRET:}       # 32바이트 이상. 없으면 서버가 안 뜸 (.env에 넣기)
     expires-in: 3600             # 토큰 유효 시간(초). 로그인 응답의 expires_in
+  storage:
+    dir: ${STORAGE_DIR:./storage}  # 이력서 PDF 저장 폴더 (2-08). 그 아래 resumes/{번호}.pdf
