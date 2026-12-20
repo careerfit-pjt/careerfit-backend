@@ -61,7 +61,7 @@ class ResumeServiceTest {
 
         assertThat(saved.title()).isEqualTo("2026 하반기 백엔드");
         assertThat(saved.fileUrl()).isEqualTo("/files/resumes/" + saved.id() + ".pdf");
-        assertThat(saved.isPrimary()).isFalse();   // 첫 이력서 자동 대표는 2-09
+        assertThat(saved.isPrimary()).isTrue();    // 첫 이력서라 자동으로 대표 (2-09)
         assertThat(saved.itemsCount()).isZero();   // 줄 나누기는 3-04
         assertThat(saved.createdAt().getOffset().getId()).isEqualTo("+09:00");
         assertThat(jdbc.queryForObject("SELECT file_url FROM resumes WHERE id = ?", String.class, saved.id()))
@@ -100,7 +100,6 @@ class ResumeServiceTest {
         ResumeSummaryResponse first = upload(me, "첫 번째");
         ResumeSummaryResponse second = upload(me, "두 번째");
         upload(other, "남의 이력서");
-        jdbc.update("UPDATE users SET primary_resume_id = ? WHERE id = ?", first.id(), me);
         jdbc.update("INSERT INTO resume_items (resume_id, type, content) VALUES (?, 'skill', 'Java'), (?, 'skill', 'Spring')",
                 first.id(), first.id());
 
@@ -119,7 +118,7 @@ class ResumeServiceTest {
     @Test
     void 대표_이력서를_지우면_줄_파일_대표가_같이_비워진다() {
         ResumeSummaryResponse resume = upload(me, "대표");
-        jdbc.update("UPDATE users SET primary_resume_id = ? WHERE id = ?", resume.id(), me);
+        assertThat(primaryOf(me)).isEqualTo(resume.id());
         jdbc.update("INSERT INTO resume_items (resume_id, type, content) VALUES (?, 'skill', 'Java')", resume.id());
 
         resumeService.delete(me, resume.id());
@@ -127,7 +126,7 @@ class ResumeServiceTest {
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM resumes WHERE id = ?", Long.class, resume.id())).isZero();
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM resume_items WHERE resume_id = ?", Long.class, resume.id()))
                 .isZero();
-        assertThat(jdbc.queryForObject("SELECT primary_resume_id FROM users WHERE id = ?", Long.class, me)).isNull();
+        assertThat(primaryOf(me)).isNull();
         assertThat(fileStore.open(resume.id())).isEmpty();
     }
 
@@ -162,6 +161,96 @@ class ResumeServiceTest {
         assertThatThrownBy(() -> resumeService.file(me, resume.id()))
                 .isInstanceOfSatisfying(BusinessException.class,
                         e -> assertThat(e.getErrorCode()).isEqualTo(ErrorCode.NOT_FOUND));
+    }
+
+    // ── 대표 이력서 (2-09) ──
+
+    @Test
+    void 첫_이력서만_자동으로_대표가_되고_두_번째는_아니다() {
+        ResumeSummaryResponse first = upload(me, "첫 번째");
+        ResumeSummaryResponse second = upload(me, "두 번째");
+
+        assertThat(first.isPrimary()).isTrue();
+        assertThat(second.isPrimary()).isFalse();
+        assertThat(primaryOf(me)).isEqualTo(first.id());
+    }
+
+    @Test
+    void 대표를_지운_뒤_올린_이력서가_새_대표() {
+        ResumeSummaryResponse first = upload(me, "첫 번째");
+        ResumeSummaryResponse second = upload(me, "두 번째");
+        resumeService.delete(me, first.id());
+
+        ResumeSummaryResponse third = upload(me, "세 번째");
+
+        assertThat(third.isPrimary()).isTrue();
+        assertThat(resumeService.list(me)).extracting(ResumeSummaryResponse::id, ResumeSummaryResponse::isPrimary)
+                .containsExactly(org.assertj.core.groups.Tuple.tuple(third.id(), true),
+                        org.assertj.core.groups.Tuple.tuple(second.id(), false));
+    }
+
+    @Test
+    void 대표를_바꾸면_대표는_항상_하나() {
+        ResumeSummaryResponse first = upload(me, "첫 번째");
+        ResumeSummaryResponse second = upload(me, "두 번째");
+
+        assertThat(resumeService.setPrimary(me, second.id())).isEqualTo(second.id());
+        assertThat(resumeService.setPrimary(me, second.id())).isEqualTo(second.id());   // 같은 것을 다시 골라도 됨
+
+        assertThat(primaryOf(me)).isEqualTo(second.id());
+        assertThat(resumeService.list(me)).filteredOn(ResumeSummaryResponse::isPrimary)
+                .extracting(ResumeSummaryResponse::id).containsExactly(second.id());
+        assertThat(first.id()).isNotEqualTo(second.id());
+    }
+
+    @Test
+    void 남의_이력서는_대표로_못_정하고_내_대표는_그대로() {
+        ResumeSummaryResponse mine = upload(me, "내 것");
+        ResumeSummaryResponse others = upload(other, "남의 것");
+
+        assertThatThrownBy(() -> resumeService.setPrimary(me, others.id()))
+                .isInstanceOfSatisfying(BusinessException.class,
+                        e -> assertThat(e.getErrorCode()).isEqualTo(ErrorCode.NOT_YOUR_RESUME));
+        assertThat(primaryOf(me)).isEqualTo(mine.id());
+        assertThat(primaryOf(other)).isEqualTo(others.id());
+    }
+
+    @Test
+    void 없는_이력서를_대표로_고르면_404() {
+        assertThatThrownBy(() -> resumeService.setPrimary(me, Long.MAX_VALUE))
+                .isInstanceOfSatisfying(BusinessException.class,
+                        e -> assertThat(e.getErrorCode()).isEqualTo(ErrorCode.NOT_FOUND));
+        assertThat(primaryOf(me)).isNull();
+    }
+
+    @Test
+    void 첫_이력서를_동시에_여러_개_올려도_대표는_하나() throws Exception {
+        int count = 4;
+        java.util.concurrent.ExecutorService pool = java.util.concurrent.Executors.newFixedThreadPool(count);
+        java.util.concurrent.CountDownLatch start = new java.util.concurrent.CountDownLatch(1);
+        List<java.util.concurrent.Future<ResumeSummaryResponse>> futures = new java.util.ArrayList<>();
+        for (int i = 0; i < count; i++) {
+            String title = "동시 " + i;
+            futures.add(pool.submit(() -> {
+                start.await();
+                return upload(me, title);
+            }));
+        }
+        start.countDown();
+        List<ResumeSummaryResponse> results = new java.util.ArrayList<>();
+        for (var future : futures) {
+            results.add(future.get(30, java.util.concurrent.TimeUnit.SECONDS));
+        }
+        pool.shutdown();
+
+        assertThat(results).filteredOn(ResumeSummaryResponse::isPrimary).hasSize(1);
+        Long primary = primaryOf(me);
+        assertThat(results).filteredOn(ResumeSummaryResponse::isPrimary)
+                .extracting(ResumeSummaryResponse::id).containsExactly(primary);
+    }
+
+    private Long primaryOf(Long userId) {
+        return jdbc.queryForObject("SELECT primary_resume_id FROM users WHERE id = ?", Long.class, userId);
     }
 
     private ResumeSummaryResponse upload(Long userId, String title) {
