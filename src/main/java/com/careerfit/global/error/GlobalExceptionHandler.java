@@ -1,6 +1,7 @@
 package com.careerfit.global.error;
 
 import java.util.LinkedHashMap;
+import java.util.Locale;
 import java.util.Map;
 
 import lombok.extern.slf4j.Slf4j;
@@ -33,7 +34,7 @@ public class GlobalExceptionHandler {
     public ResponseEntity<ErrorResponse> handleValidation(MethodArgumentNotValidException e) {
         Map<String, Object> details = new LinkedHashMap<>();
         e.getBindingResult().getFieldErrors()
-                .forEach(f -> details.putIfAbsent(f.getField(), f.getDefaultMessage()));
+                .forEach(f -> details.putIfAbsent(toSnakeCase(f.getField()), f.getDefaultMessage()));
         ErrorCode code = ErrorCode.VALIDATION_ERROR;
         return ResponseEntity.status(code.getStatus()).body(ErrorResponse.of(code, details));
     }
@@ -86,5 +87,10 @@ public class GlobalExceptionHandler {
         log.error("처리하지 못한 예외", e);
         ErrorCode code = ErrorCode.INTERNAL_ERROR;
         return ResponseEntity.status(code.getStatus()).body(ErrorResponse.of(code, null));
+    }
+
+    /** 자바 필드 이름(newPassword) → JSON 칸 이름(new_password). 응답 칸 이름 규칙과 맞춰야 됨 */
+    private static String toSnakeCase(String field) {
+        return field.replaceAll("([A-Z])", "_$1").toLowerCase(Locale.ROOT);
     }
 }
