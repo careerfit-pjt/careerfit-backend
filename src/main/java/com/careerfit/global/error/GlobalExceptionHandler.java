@@ -11,6 +11,7 @@ import org.springframework.web.HttpRequestMethodNotSupportedException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 import org.springframework.web.servlet.resource.NoResourceFoundException;
 import tools.jackson.databind.exc.MismatchedInputException;
 
@@ -46,6 +47,14 @@ public class GlobalExceptionHandler {
                 details = Map.of(field, "입력값의 형식을 확인해 주세요.");
             }
         }
+        ErrorCode code = ErrorCode.VALIDATION_ERROR;
+        return ResponseEntity.status(code.getStatus()).body(ErrorResponse.of(code, details));
+    }
+
+    /** ?page=abc 처럼 쿼리 값의 형식이 틀림 → 400, details에 그 칸 이름 (2-10) */
+    @ExceptionHandler(MethodArgumentTypeMismatchException.class)
+    public ResponseEntity<ErrorResponse> handleTypeMismatch(MethodArgumentTypeMismatchException e) {
+        Map<String, Object> details = Map.of(e.getName(), "입력값의 형식을 확인해 주세요.");
         ErrorCode code = ErrorCode.VALIDATION_ERROR;
         return ResponseEntity.status(code.getStatus()).body(ErrorResponse.of(code, details));
     }
