@@ -22,7 +22,10 @@ public enum ErrorCode {
 
     // 회원 (1-01 · 1-02)
     EMAIL_TAKEN(HttpStatus.CONFLICT, "이미 가입한 이메일이에요."),
-    INVALID_CREDENTIALS(HttpStatus.UNAUTHORIZED, "이메일 또는 비밀번호가 틀렸어요.");
+    INVALID_CREDENTIALS(HttpStatus.UNAUTHORIZED, "이메일 또는 비밀번호가 틀렸어요."),
+
+    // 회원정보 (2-04)
+    WRONG_CURRENT_PASSWORD(HttpStatus.BAD_REQUEST, "현재 비밀번호가 틀렸습니다.");
 
     private final HttpStatus status;
     private final String message;
