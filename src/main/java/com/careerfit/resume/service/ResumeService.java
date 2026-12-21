@@ -10,8 +10,11 @@ import com.careerfit.global.auth.OwnerCheck;
 import com.careerfit.global.error.BusinessException;
 import com.careerfit.global.error.ErrorCode;
 import com.careerfit.member.repository.UserRepository;
+import com.careerfit.resume.dto.ResumeRevisionRequest;
+import com.careerfit.resume.dto.ResumeRevisionResponse;
 import com.careerfit.resume.dto.ResumeSummaryResponse;
 import com.careerfit.resume.entity.Resume;
+import com.careerfit.resume.repository.ResumeItemJdbcRepository;
 import com.careerfit.resume.repository.ResumeQueryRepository;
 import com.careerfit.resume.repository.ResumeRepository;
 import lombok.RequiredArgsConstructor;
@@ -22,7 +25,7 @@ import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 /**
- * 이력서 업로드 · 목록 · 삭제 (2-08), 대표 이력서 (2-09).
+ * 이력서 업로드 · 목록 · 삭제 (2-08), 대표 이력서 (2-09), 이력서 수정 = 새 버전 (3-05).
  * DB 줄과 디스크 파일을 같이 다루므로, 트랜잭션 결과에 맞춰 파일을 정리한다.
  * - 업로드: 줄 저장 → 파일 저장 → file_url 기록. 트랜잭션이 실패하면 저장한 파일을 지움
  * - 삭제: 줄 삭제가 커밋된 뒤에 파일을 지움 (커밋 전에 지웠다가 롤백되면 파일만 사라지므로)
@@ -34,6 +37,7 @@ public class ResumeService {
     private final UserRepository users;
     private final ResumeRepository resumes;
     private final ResumeQueryRepository resumeQueries;
+    private final ResumeItemJdbcRepository resumeItems;
     private final ResumeFileStore fileStore;
 
     @Transactional
@@ -99,6 +103,31 @@ public class ResumeService {
             throw new BusinessException(ErrorCode.NOT_FOUND);
         }
         return resumeId;
+    }
+
+    /**
+     * 이력서 수정 (3-05). 제자리에서 고치지 않고 새 resumes 줄 + 보낸 줄(resume_items)로 새 버전을 만든다.
+     * 예전 버전과 그 줄 · 분석은 그대로 남으므로, 예전 분석은 계속 예전 이력서를 가리킨다.
+     * - 없으면 404, 남의 것이면 403
+     * - 제목이 없거나 빈칸이면 고친 이력서의 제목을 그대로 씀
+     * - PDF 는 예전 버전 것이라 새 버전에는 붙이지 않음 (file_url = null)
+     * - 대표는 바꾸지 않고, 고친 이력서가 대표였거나 대표가 없으면 suggest_primary = true 로 물어봄
+     */
+    @Transactional
+    public ResumeRevisionResponse revise(Long userId, Long resumeId, ResumeRevisionRequest request) {
+        Resume original = findOwned(userId, resumeId);
+        String title = request.title() == null || request.title().isBlank()
+                ? original.getTitle()
+                : request.title().strip();
+
+        Resume revision = resumes.saveAndFlush(new Resume(userId, title));
+        resumeItems.insertAll(revision.getId(), request.items());
+
+        Long primaryResumeId = users.findPrimaryResumeId(userId);
+        boolean suggestPrimary = primaryResumeId == null || primaryResumeId.equals(resumeId);
+
+        ResumeSummaryResponse summary = resumeQueries.findOne(userId, revision.getId()).orElseThrow();
+        return ResumeRevisionResponse.of(summary, suggestPrimary);
     }
 
     /** 본인 이력서 PDF. 줄은 있는데 파일이 없으면 (직접 지운 경우 등) 404 */
