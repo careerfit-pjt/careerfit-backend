@@ -11,7 +11,7 @@ import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
 
 /**
- * 서버를 켤 때 공고 다시 정리를 한 번 돌린다 (3-03). 수집 배치(2-03)가 생기기 전 로컬 확인용.
+ * 서버를 켤 때 공고 다시 정리를 한 번 돌린다 (3-03). 데이터 적재(LocalDataLoader) 뒤 이걸로 정리한다.
  * careerfit.posting-parse.run 을 줄 때만 동작한다. AI 서버(8000)를 먼저 켜 둘 것
  * <pre>
  * ./gradlew bootRun --args='--careerfit.posting-parse.run=pending'   # 새 공고 · 본문 바뀐 공고만
