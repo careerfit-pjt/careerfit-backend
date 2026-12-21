@@ -15,6 +15,7 @@ import com.careerfit.resume.entity.Resume;
 import com.careerfit.resume.repository.ResumeQueryRepository;
 import com.careerfit.resume.repository.ResumeRepository;
 import lombok.RequiredArgsConstructor;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionSynchronization;
@@ -87,7 +88,14 @@ public class ResumeService {
             throw new BusinessException(ErrorCode.NOT_YOUR_RESUME);
         }
         // 확인과 UPDATE 사이에 이력서가 지워졌으면 0줄 → 404
-        if (users.setPrimaryResume(userId, resumeId) == 0) {
+        // 지우는 중(커밋 전)이었으면 UPDATE 는 되지만 삭제가 커밋되면서 외래키 검사에 걸림 → 이것도 404
+        int updated;
+        try {
+            updated = users.setPrimaryResume(userId, resumeId);
+        } catch (DataIntegrityViolationException e) {
+            throw new BusinessException(ErrorCode.NOT_FOUND);
+        }
+        if (updated == 0) {
             throw new BusinessException(ErrorCode.NOT_FOUND);
         }
         return resumeId;
