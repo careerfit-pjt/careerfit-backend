@@ -28,7 +28,11 @@ public enum ErrorCode {
     PROFILE_NOT_FOUND(HttpStatus.NOT_FOUND, "가입 폼을 먼저 작성해 주세요."),
 
     // 회원정보 (2-04)
-    WRONG_CURRENT_PASSWORD(HttpStatus.BAD_REQUEST, "현재 비밀번호가 틀렸습니다.");
+    WRONG_CURRENT_PASSWORD(HttpStatus.BAD_REQUEST, "현재 비밀번호가 틀렸습니다."),
+
+    // 자소서 (2-05)
+    JOB_POSTING_NOT_FOUND(HttpStatus.NOT_FOUND, "공고를 찾을 수 없어요."),
+    COVER_LETTER_EXISTS(HttpStatus.CONFLICT, "이 공고에 쓴 자소서가 이미 있어요.");
 
     private final HttpStatus status;
     private final String message;

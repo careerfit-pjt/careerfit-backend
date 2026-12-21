@@ -12,6 +12,7 @@ import com.careerfit.coverletter.dto.CoverLetterSummaryResponse;
 import com.careerfit.coverletter.dto.CoverLetterUpdateRequest;
 import com.careerfit.coverletter.entity.CoverLetter;
 import com.careerfit.coverletter.repository.CoverLetterRepository;
+import com.careerfit.global.auth.OwnerCheck;
 import com.careerfit.global.error.BusinessException;
 import com.careerfit.global.error.ErrorCode;
 import com.careerfit.member.repository.UserRepository;
@@ -31,7 +32,7 @@ public class CoverLetterService {
     private final UserRepository users;
     private final Clock clock;
 
-    /** POST /cover-letters 공고별은 1개, 공통은 여러 개 */
+    /** POST /cover-letters 공고별 1개, 공통은 여러 개 */
     @Transactional
     public CoverLetterResponse create(Long userId, CoverLetterCreateRequest request) {
         // 토큰은 맞는데 회원이 없음 (탈퇴 등) → 다시 로그인하도록 401 (MeService 와 같은 규칙)
@@ -76,7 +77,7 @@ public class CoverLetterService {
         return CoverLetterResponse.of(findOwned(userId, id));
     }
 
-    /** PATCH /cover-letters/{id}. 제목 · 본문만 */
+    /** PATCH /cover-letters/{id} 제목 & 본문만 업데이트 */
     @Transactional
     public CoverLetterResponse update(Long userId, Long id, CoverLetterUpdateRequest request) {
         CoverLetter letter = findOwned(userId, id);
@@ -84,23 +85,21 @@ public class CoverLetterService {
         return CoverLetterResponse.of(letter);
     }
 
-    /** DELETE /cover-letters/{id}. 첨삭본은 같은 줄이라 같이 지워짐 */
+    /** DELETE /cover-letters/{id} 첨삭본 같은 행이라 같이 지워짐 */
     @Transactional
     public void delete(Long userId, Long id) {
         coverLetters.delete(findOwned(userId, id));
     }
 
-    /** 없으면 404, 남의 것이면 403 */
+    /** 없으면 404, 남의 거면 403 */
     private CoverLetter findOwned(Long userId, Long id) {
         CoverLetter letter = coverLetters.findById(id)
                 .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND));
-        if (!letter.isOwnedBy(userId)) {
-            throw new BusinessException(ErrorCode.FORBIDDEN);
-        }
+        OwnerCheck.validate(letter.getUserId(), userId);
         return letter;
     }
 
-    /** DB(TIMESTAMPTZ)는 마이크로초까지만 저장해서 맞춰 자름 */
+    /** DB(TIMESTAMPTZ)는 마이크로초까지만 저장해서 맞춰서 자름 */
     private Instant now() {
         return clock.instant().truncatedTo(ChronoUnit.MICROS);
     }

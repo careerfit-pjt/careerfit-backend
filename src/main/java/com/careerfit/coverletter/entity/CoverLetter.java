@@ -65,7 +65,4 @@ public class CoverLetter {
         this.updatedAt = now;
     }
 
-    public boolean isOwnedBy(Long userId) {
-        return this.userId.equals(userId);
-    }
 }
