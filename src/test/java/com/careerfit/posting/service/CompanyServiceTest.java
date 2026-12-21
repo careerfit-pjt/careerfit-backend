@@ -80,4 +80,14 @@ class CompanyServiceTest {
         assertThat(company.getIndustry()).isEqualTo("IT");
     }
 
+    @Test
+    void 이름_없이_다시_들어오면_기존_이름_유지() {
+        companyService.saveAll(List.of(new CompanyData("TEST-1", "테스트회사", null)));
+        companyService.saveAll(List.of(new CompanyData("TEST-1", null, "IT")));
+
+        Company company = companyRepository.findBySaraminCompanyId("TEST-1").orElseThrow();
+        assertThat(company.getName()).isEqualTo("테스트회사");
+        assertThat(company.getIndustry()).isEqualTo("IT");
+    }
+
 }

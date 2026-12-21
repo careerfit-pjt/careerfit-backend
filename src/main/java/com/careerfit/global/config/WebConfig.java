@@ -31,7 +31,8 @@ public class WebConfig implements WebMvcConfigurer {
                         "/auth/signup",
                         "/auth/login",
                         "/health",
-                        "/error"
+                        "/error",
+                        "/codes"     // 코드표: 가입 폼 · 비로그인 공고 필터도 씀 (2-07)
                 );
     }
 

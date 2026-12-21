@@ -30,7 +30,7 @@ public class SignupService {
     public UserResponse signup(SignupRequest request) {
         if (request.password().getBytes(StandardCharsets.UTF_8).length > BCRYPT_MAX_PASSWORD_BYTES) {
             throw new BusinessException(ErrorCode.VALIDATION_ERROR,
-                    Map.of("password", "비밀번호는 UTF-8 기준 72바이트 이하여야 해요."));
+                    Map.of("password", "비밀번호가 너무 길어요 (영문 72자, 한글 24자까지)"));
         }
 
         String email = request.email().toLowerCase(Locale.ROOT);

@@ -9,21 +9,19 @@ import java.util.Map;
 
 import com.careerfit.global.error.BusinessException;
 import com.careerfit.global.error.ErrorCode;
-import org.springframework.util.StringUtils;
 import org.springframework.web.multipart.MultipartFile;
 
 /**
  * 업로드 요청 검사 (2-08). 통과하면 저장할 제목이 정해진다.
  * - 파일: 비었으면 400, 10MB 넘으면 413 FILE_TOO_LARGE, PDF 가 아니면 415 NOT_PDF
  * - PDF 인지는 확장자 · Content-Type 이 아니라 파일 앞 5바이트(%PDF-)로 본다 (둘 다 바꿔서 보낼 수 있음)
- * - 제목: 안 보내면 파일 이름(.pdf 뺀 것), 100자까지
+ * - 제목: 필수 (없거나 빈칸이면 400), 앞뒤 공백 빼고 100자까지, 제어 문자(\u0000, 줄바꿈 등)는 400
  */
 public record PdfUpload(MultipartFile file, String title) {
 
     public static final long MAX_BYTES = 10L * 1024 * 1024;
     static final int TITLE_MAX = 100;
     private static final byte[] PDF_MAGIC = "%PDF-".getBytes(StandardCharsets.US_ASCII);
-    private static final String DEFAULT_TITLE = "이력서";
 
     public static PdfUpload of(MultipartFile file, String title) {
         if (file == null || file.isEmpty()) {
@@ -35,7 +33,7 @@ public record PdfUpload(MultipartFile file, String title) {
         if (!startsWithPdfMagic(file)) {
             throw new BusinessException(ErrorCode.NOT_PDF);
         }
-        return new PdfUpload(file, titleOf(title, file.getOriginalFilename()));
+        return new PdfUpload(file, titleOf(title));
     }
 
     private static boolean startsWithPdfMagic(MultipartFile file) {
@@ -46,21 +44,19 @@ public record PdfUpload(MultipartFile file, String title) {
         }
     }
 
-    private static String titleOf(String title, String originalFilename) {
-        if (title != null && !title.isBlank()) {
-            String trimmed = title.strip();
-            if (trimmed.length() > TITLE_MAX) {
-                throw invalid("title", "제목은 " + TITLE_MAX + "자까지 쓸 수 있어요.");
-            }
-            return trimmed;
+    private static String titleOf(String title) {
+        if (title == null || title.isBlank()) {
+            throw invalid("title", "제목을 입력해 주세요.");
         }
-        // 브라우저에 따라 경로가 붙어 오기도 해서 마지막 이름만 쓴다
-        String name = StringUtils.getFilename(StringUtils.cleanPath(originalFilename == null ? "" : originalFilename));
-        name = name == null ? "" : name.replaceFirst("(?i)\\.pdf$", "").strip();
-        if (name.isEmpty()) {
-            return DEFAULT_TITLE;
+        String trimmed = title.strip();
+        // \u0000 은 PostgreSQL 이 저장하지 못하고(500), 줄바꿈 등은 PDF 응답 헤더(파일 이름)에 들어가므로 막는다
+        if (trimmed.chars().anyMatch(Character::isISOControl)) {
+            throw invalid("title", "제목에 쓸 수 없는 문자가 있어요.");
         }
-        return name.length() > TITLE_MAX ? name.substring(0, TITLE_MAX) : name;
+        if (trimmed.length() > TITLE_MAX) {
+            throw invalid("title", "제목은 " + TITLE_MAX + "자까지 쓸 수 있어요.");
+        }
+        return trimmed;
     }
 
     private static BusinessException invalid(String field, String message) {

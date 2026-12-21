@@ -163,6 +163,15 @@ class ResumeServiceTest {
                         e -> assertThat(e.getErrorCode()).isEqualTo(ErrorCode.NOT_FOUND));
     }
 
+    @Test
+    void 제목에_NULL_문자가_섞이면_400() {
+        assertThatThrownBy(() -> upload(me, "a\u0000b"))
+                .isInstanceOfSatisfying(BusinessException.class, e -> {
+                    assertThat(e.getErrorCode()).isEqualTo(ErrorCode.VALIDATION_ERROR);
+                    assertThat(e.getDetails()).containsKey("title");
+                });
+    }
+
     // ── 대표 이력서 (2-09) ──
 
     @Test
