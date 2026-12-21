@@ -22,6 +22,7 @@ import org.springframework.stereotype.Repository;
  * - reason = 'new_posting' (새 공고 배치 5-05 가 만든 줄. 다시 계산(recalculated)은 알림 아님)
  * - 알림 켬 (user_profiles.alert_enabled)
  * - 점수 ≥ 기준 점수 (user_profiles.alert_min_score)
+ * - 숨기지 않은 부문 (positions.is_active. 다시 정리해서 사라진 부문은 추천 · 알림에 안 씀, ERD)
  * 🔔 숫자는 여기에 "마지막 확인(users.last_checked_at) 뒤에 생긴 줄" 조건이 더 붙는다.
  * 알림 설정은 저장해 두지 않고 셀 때마다 user_profiles 와 비교하므로, 끄거나 기준을 바꾸면 바로 반영된다.
  * 가입 폼(user_profiles)이 없는 회원은 JOIN 에서 빠져서 알림 0개.
@@ -32,11 +33,12 @@ public class NotificationQueryRepository {
 
     private static final ZoneId SEOUL = ZoneId.of("Asia/Seoul");
 
-    /** 알림 조건 (읽음 여부 빼고). r = recommendations, p = user_profiles */
+    /** 알림 조건 (읽음 여부 빼고). r = recommendations, p = user_profiles, pos = positions */
     private static final String IS_ALERT = """
             r.reason = 'new_posting'
               AND p.alert_enabled
-              AND r.score >= p.alert_min_score""";
+              AND r.score >= p.alert_min_score
+              AND pos.is_active""";
 
     private final NamedParameterJdbcTemplate jdbc;
 
@@ -49,6 +51,7 @@ public class NotificationQueryRepository {
                 SELECT (SELECT COUNT(*)
                         FROM recommendations r
                         JOIN user_profiles p ON p.user_id = r.user_id
+                        JOIN positions pos ON pos.id = r.position_id
                         WHERE r.user_id = u.id
                           AND %s
                           AND r.created_at > u.last_checked_at) AS unread

@@ -107,6 +107,16 @@ class NotificationControllerTest {
     }
 
     @Test
+    void 숨긴_부문은_알림에_안_나온다() throws Exception {
+        Long hidden = position("백엔드");
+        recommend(me, hidden, "90", "new_posting", AFTER_CHECK);
+        jdbc.update("UPDATE positions SET is_active = false WHERE id = ?", hidden);
+
+        count(me).andExpect(jsonPath("$.data.unread").value(0));
+        list(me).andExpect(jsonPath("$.data.length()").value(0));
+    }
+
+    @Test
     void 추천이_없으면_0() throws Exception {
         count(me).andExpect(status().isOk()).andExpect(jsonPath("$.data.unread").value(0));
     }
