@@ -2,6 +2,8 @@ package com.careerfit.member.controller;
 
 import com.careerfit.global.auth.LoginUser;
 import com.careerfit.global.response.ApiResponse;
+import com.careerfit.member.dto.AlertSettingsRequest;
+import com.careerfit.member.dto.AlertSettingsResponse;
 import com.careerfit.member.dto.NameChangeRequest;
 import com.careerfit.member.dto.PasswordChangeRequest;
 import com.careerfit.member.dto.UserResponse;
@@ -37,5 +39,11 @@ public class MeController {
     public ApiResponse<UserResponse> changeName(@LoginUser Long userId,
                                                 @Valid @RequestBody NameChangeRequest request) {
         return ApiResponse.of(meService.changeName(userId, request));
+    }
+
+    @PatchMapping("/me/alert-settings")
+    public ApiResponse<AlertSettingsResponse> changeAlertSettings(@LoginUser Long userId,
+                                                                  @Valid @RequestBody AlertSettingsRequest request) {
+        return ApiResponse.of(meService.changeAlertSettings(userId, request));
     }
 }
