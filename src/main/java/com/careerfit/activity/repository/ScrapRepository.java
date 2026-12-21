@@ -2,10 +2,8 @@ package com.careerfit.activity.repository;
 
 import java.sql.ResultSet;
 import java.sql.SQLException;
-import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.time.ZoneId;
-import java.time.ZoneOffset;
 import java.util.List;
 
 import com.careerfit.activity.dto.ScrapResponse;
@@ -51,17 +49,14 @@ public class ScrapRepository {
 
     /**
      * 내 스크랩 전체. 최근에 담은 것이 먼저 (같은 시각이면 공고 번호 큰 것 먼저 → 순서가 흔들리지 않음).
-     * 마감 공고도 빼지 않는다. 표의 status 가 closed 이거나, 아직 open 이어도 마감일(now 기준)이 지났으면 closed 로 보낸다.
+     * 마감 공고도 빼지 않는다. status 는 표 값 그대로 (공고 목록 · 상세와 같은 값, 마감 처리는 2-03 배치가 함).
      */
-    public List<ScrapResponse> findAllByUserId(Long userId, Instant now) {
-        MapSqlParameterSource params = new MapSqlParameterSource()
-                .addValue("userId", userId)
-                .addValue("now", now.atOffset(ZoneOffset.UTC));
+    public List<ScrapResponse> findAllByUserId(Long userId) {
+        MapSqlParameterSource params = new MapSqlParameterSource("userId", userId);
 
         return jdbc.query("""
                 SELECT s.created_at,
-                       jp.id, jp.title, jp.deadline,
-                       CASE WHEN jp.status = 'closed' OR jp.deadline < :now THEN 'closed' ELSE 'open' END AS status,
+                       jp.id, jp.title, jp.deadline, jp.status,
                        c.id AS company_id, c.name AS company_name
                 FROM scraps s
                 JOIN job_postings jp ON jp.id = s.job_posting_id

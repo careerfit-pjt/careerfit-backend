@@ -62,7 +62,7 @@ class ScrapControllerTest {
     Company company;
     Long openPosting;      // 마감일 먼 미래, open
     Long closedPosting;    // 표에서 status = closed
-    Long expiredPosting;   // status 는 open 인데 마감일이 지남
+    Long expiredPosting;   // 마감일은 지났지만 표의 status 는 아직 open
     Long alwaysPosting;    // 상시채용이라 마감일 없음
 
     @BeforeEach
@@ -273,7 +273,7 @@ class ScrapControllerTest {
     }
 
     @Test
-    void 마감_공고도_목록에_closed로_나옴() throws Exception {
+    void 마감_공고도_목록에_나오고_status는_공고_표_값_그대로() throws Exception {
         for (Long posting : new Long[]{openPosting, closedPosting, expiredPosting, alwaysPosting}) {
             mvc.perform(auth(put("/scraps/{id}", posting), myToken)).andExpect(status().isNoContent());
         }
@@ -281,13 +281,22 @@ class ScrapControllerTest {
         mvc.perform(auth(get("/scraps"), myToken))
                 .andExpect(jsonPath("$.data.length()").value(4))
                 .andExpect(jsonPath("$.data[?(@.job_posting.id == %d)].job_posting.status", openPosting).value("open"))
-                // 표에서 closed
+                // 표에서 closed → 회색 카드
                 .andExpect(jsonPath("$.data[?(@.job_posting.id == %d)].job_posting.status", closedPosting).value("closed"))
-                // 표는 아직 open 이지만 마감일이 지남
-                .andExpect(jsonPath("$.data[?(@.job_posting.id == %d)].job_posting.status", expiredPosting).value("closed"))
-                // 상시채용(마감일 없음)은 open
+                // 마감일은 지났지만 아직 배치(2-03)가 안 돌아 표가 open → 공고 목록 · 상세와 똑같이 open
+                .andExpect(jsonPath("$.data[?(@.job_posting.id == %d)].job_posting.status", expiredPosting).value("open"))
                 .andExpect(jsonPath("$.data[?(@.job_posting.id == %d)].job_posting.status", alwaysPosting).value("open"))
                 .andExpect(jsonPath("$.data[?(@.job_posting.id == %d)].job_posting.deadline", alwaysPosting).value((Object) null));
+    }
+
+    @Test
+    void 공고_표의_status가_closed로_바뀌면_스크랩_목록도_closed() throws Exception {
+        mvc.perform(auth(put("/scraps/{id}", expiredPosting), myToken)).andExpect(status().isNoContent());
+
+        jdbcTemplate.update("UPDATE job_postings SET status = 'closed' WHERE id = ?", expiredPosting);   // 2-03 배치가 하는 일
+
+        mvc.perform(auth(get("/scraps"), myToken))
+                .andExpect(jsonPath("$.data[0].job_posting.status").value("closed"));
     }
 
     @Test

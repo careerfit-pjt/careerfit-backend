@@ -1,6 +1,5 @@
 package com.careerfit.activity.service;
 
-import java.time.Clock;
 import java.util.List;
 
 import com.careerfit.activity.dto.ScrapResponse;
@@ -21,7 +20,6 @@ public class ScrapService {
     private final ScrapRepository scraps;
     private final UserRepository users;
     private final JobPostingRepository jobPostings;
-    private final Clock clock;
 
     /**
      * PUT /scraps/{job_posting_id}. 이미 담겨 있어도 성공 (멱등).
@@ -48,6 +46,6 @@ public class ScrapService {
     /** GET /scraps. 최근에 담은 순, 마감 공고 포함 */
     @Transactional(readOnly = true)
     public List<ScrapResponse> list(Long userId) {
-        return scraps.findAllByUserId(userId, clock.instant());
+        return scraps.findAllByUserId(userId);
     }
 }
