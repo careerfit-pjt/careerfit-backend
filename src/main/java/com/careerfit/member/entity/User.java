@@ -34,7 +34,7 @@ public class User {
     private String passwordHash;
 
     @Generated(event = EventType.INSERT)
-    @Column(name = "password_updated_at", nullable = false, insertable = false, updatable = false)
+    @Column(name = "password_updated_at", nullable = false, insertable = false)
     private Instant passwordUpdatedAt;
 
     @Column(name = "last_login_at")
@@ -60,5 +60,16 @@ public class User {
     /** 로그인에 성공했을 때 (1-02) */
     public void recordLogin(Instant loggedInAt) {
         this.lastLoginAt = loggedInAt;
+    }
+
+    /** 비밀번호 바꿀때 */
+    public void changePassword(String newPasswordHash, Instant changedAt) {
+        this.passwordHash = newPasswordHash;
+        this.passwordUpdatedAt = changedAt;
+    }
+
+    /** 이름을 바꿀때*/
+    public void changeName(String newName) {
+        this.name = newName;
     }
 }

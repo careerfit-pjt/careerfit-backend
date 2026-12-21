@@ -25,7 +25,10 @@ public enum ErrorCode {
     INVALID_CREDENTIALS(HttpStatus.UNAUTHORIZED, "이메일 또는 비밀번호가 틀렸어요."),
 
     // 가입 폼 (2-07)
-    PROFILE_NOT_FOUND(HttpStatus.NOT_FOUND, "가입 폼을 먼저 작성해 주세요.");
+    PROFILE_NOT_FOUND(HttpStatus.NOT_FOUND, "가입 폼을 먼저 작성해 주세요."),
+
+    // 회원정보 (2-04)
+    WRONG_CURRENT_PASSWORD(HttpStatus.BAD_REQUEST, "현재 비밀번호가 틀렸습니다.");
 
     private final HttpStatus status;
     private final String message;
