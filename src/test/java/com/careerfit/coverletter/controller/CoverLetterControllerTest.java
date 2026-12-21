@@ -1,0 +1,233 @@
+package com.careerfit.coverletter.controller;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+import com.careerfit.global.auth.JwtProvider;
+import com.careerfit.member.entity.User;
+import com.careerfit.member.repository.UserRepository;
+import com.careerfit.posting.entity.Company;
+import com.careerfit.posting.entity.JobPosting;
+import com.careerfit.posting.repository.CompanyRepository;
+import com.careerfit.posting.repository.JobPostingRepository;
+import com.jayway.jsonpath.JsonPath;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.MediaType;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.ResultActions;
+import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
+import org.springframework.transaction.annotation.Transactional;
+
+/** 진짜 DB 로 자소서 API 확인 (2-05) */
+@SpringBootTest
+@AutoConfigureMockMvc
+@Transactional
+class CoverLetterControllerTest {
+
+    private static final String CONTENT = "저는 학과 전산실에서 6개월 동안 일했습니다.";
+
+    @Autowired
+    MockMvc mvc;
+
+    @Autowired
+    JwtProvider jwtProvider;
+
+    @Autowired
+    UserRepository users;
+
+    @Autowired
+    CompanyRepository companies;
+
+    @Autowired
+    JobPostingRepository jobPostings;
+
+    String myToken;
+    String otherToken;
+    Long postingId;
+
+    @BeforeEach
+    void setUp() {
+        Long me = users.save(new User("cover-letter-me@test.careerfit", "최효은", "hash")).getId();
+        Long other = users.save(new User("cover-letter-other@test.careerfit", "김지원", "hash")).getId();
+        myToken = jwtProvider.issue(me);
+        otherToken = jwtProvider.issue(other);
+
+        Company company = companies.save(Company.builder()
+                .saraminCompanyId("TEST-CL-COMPANY")
+                .name("한빛은행")
+                .build());
+        postingId = jobPostings.save(JobPosting.builder()
+                .company(company)
+                .externalId("TEST-CL-1")
+                .url("https://example.com/TEST-CL-1")
+                .title("2027 신입 IT 채용")
+                .build()).getId();
+    }
+
+    @Test
+    void 공고_자소서를_만들면_201이어야하고_공고_정보가_같이_나옴() throws Exception {
+        create(myToken, postingId, "한빛은행 IT 자소서")
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.data.id").isNumber())
+                .andExpect(jsonPath("$.data.title").value("한빛은행 IT 자소서"))
+                .andExpect(jsonPath("$.data.content").value(CONTENT))
+                .andExpect(jsonPath("$.data.job_posting.id").value(postingId))
+                .andExpect(jsonPath("$.data.job_posting.title").value("2027 신입 IT 채용"))
+                .andExpect(jsonPath("$.data.feedback_outdated").value(false))
+                .andExpect(jsonPath("$.data.updated_at").isString());
+    }
+
+    @Test
+    void 같은_공고에_두번째는_409이고_기존_번호를_줌() throws Exception {
+        long firstId = idOf(create(myToken, postingId, "첫 번째"));
+
+        String body = create(myToken, postingId, "두 번째")
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.error.code").value("COVER_LETTER_EXISTS"))
+                .andReturn().getResponse().getContentAsString();
+
+        Number existingId = JsonPath.read(body, "$.error.details.existing_id");
+        assertThat(existingId.longValue()).isEqualTo(firstId);
+    }
+
+    @Test
+    void 공통_자소서는_여러_개_만들_수_있음() throws Exception {
+        create(myToken, null, "공통 1")
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.data.job_posting").isEmpty());
+        create(myToken, null, "공통 2")
+                .andExpect(status().isCreated());
+    }
+
+    @Test
+    void 없는_공고면_404() throws Exception {
+        create(myToken, Long.MAX_VALUE, "없는 공고")
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.error.code").value("JOB_POSTING_NOT_FOUND"));
+    }
+
+    @Test
+    void 빈_제목은_400이고_칸별_메시지_줌() throws Exception {
+        create(myToken, null, "   ")
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error.code").value("VALIDATION_ERROR"))
+                .andExpect(jsonPath("$.error.details.title").isString());
+    }
+
+    // 목록
+
+    @Test
+    void 목록은_전체_공고별_공통으로_거를_수_있고_남의_것은_안_나온다() throws Exception {
+        create(myToken, postingId, "공고용");
+        create(myToken, null, "공통 1");
+        create(myToken, null, "공통 2");
+        create(otherToken, null, "남의 공통");
+
+        send(get("/cover-letters"), myToken)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.length()").value(3));
+        send(get("/cover-letters").param("job_posting_id", postingId.toString()), myToken)
+                .andExpect(jsonPath("$.data.length()").value(1))
+                .andExpect(jsonPath("$.data[0].title").value("공고용"))
+                .andExpect(jsonPath("$.data[0].job_posting.title").value("2027 신입 IT 채용"))
+                .andExpect(jsonPath("$.data[0].has_feedback").value(false))
+                .andExpect(jsonPath("$.data[0].content").doesNotExist());
+        send(get("/cover-letters").param("common", "true"), myToken)
+                .andExpect(jsonPath("$.data.length()").value(2));
+    }
+
+    // 상세, 수정, 삭제
+
+    @Test
+    void 수정하면_제목과_본문이_바뀐다() throws Exception {
+        long id = idOf(create(myToken, postingId, "v1"));
+
+        send(patch("/cover-letters/" + id).contentType(MediaType.APPLICATION_JSON)
+                .content(json(null, "v2", "고친 본문")), myToken)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.title").value("v2"))
+                .andExpect(jsonPath("$.data.content").value("고친 본문"))
+                .andExpect(jsonPath("$.data.job_posting.id").value(postingId));
+    }
+
+    @Test
+    void 수정에_공고_번호를_보내면_400이고_안_바뀐다() throws Exception {
+        long id = idOf(create(myToken, postingId, "v1"));
+
+        send(patch("/cover-letters/" + id).contentType(MediaType.APPLICATION_JSON)
+                .content(json(postingId, "v2", "고친 본문")), myToken)
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error.details.job_posting_id").isString());
+
+        send(get("/cover-letters/" + id), myToken)
+                .andExpect(jsonPath("$.data.title").value("v1"));
+    }
+
+    @Test
+    void 삭제하면_204이고_다시_보면_404() throws Exception {
+        long id = idOf(create(myToken, null, "지울 것"));
+
+        send(delete("/cover-letters/" + id), myToken)
+                .andExpect(status().isNoContent());
+        send(get("/cover-letters/" + id), myToken)
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.error.code").value("NOT_FOUND"));
+    }
+
+    @Test
+    void 남의_자소서는_보기_수정_삭제_모두_403() throws Exception {
+        long id = idOf(create(myToken, null, "내 자소서"));
+
+        send(get("/cover-letters/" + id), otherToken)
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.error.code").value("FORBIDDEN"));
+        send(patch("/cover-letters/" + id).contentType(MediaType.APPLICATION_JSON)
+                .content(json(null, "몰래 고침", "몰래 고침")), otherToken)
+                .andExpect(status().isForbidden());
+        send(delete("/cover-letters/" + id), otherToken)
+                .andExpect(status().isForbidden());
+
+        send(get("/cover-letters/" + id), myToken)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.title").value("내 자소서"));
+    }
+
+    @Test
+    void 토큰이_없으면_401() throws Exception {
+        mvc.perform(get("/cover-letters"))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.error.code").value("UNAUTHORIZED"));
+    }
+
+    // 보조 함수
+
+    private ResultActions create(String token, Long jobPostingId, String title) throws Exception {
+        return send(post("/cover-letters").contentType(MediaType.APPLICATION_JSON)
+                .content(json(jobPostingId, title, CONTENT)), token);
+    }
+
+    private ResultActions send(MockHttpServletRequestBuilder request, String token) throws Exception {
+        return mvc.perform(request.header(HttpHeaders.AUTHORIZATION, "Bearer " + token));
+    }
+
+    private static long idOf(ResultActions result) throws Exception {
+        String body = result.andReturn().getResponse().getContentAsString();
+        return ((Number) JsonPath.read(body, "$.data.id")).longValue();
+    }
+
+    private static String json(Long jobPostingId, String title, String content) {
+        return """
+                {"job_posting_id":%s,"title":"%s","content":"%s"}
+                """.formatted(jobPostingId, title, content);
+    }
+}
