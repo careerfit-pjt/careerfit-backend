@@ -1,0 +1,76 @@
+package com.careerfit.global.code;
+
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.UncheckedIOException;
+import java.util.Collection;
+import java.util.EnumMap;
+import java.util.HashSet;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+
+import org.springframework.core.io.ClassPathResource;
+import org.springframework.stereotype.Component;
+import tools.jackson.core.type.TypeReference;
+import tools.jackson.databind.json.JsonMapper;
+
+/**
+ * resources/codes/*.json 코드표를 서버가 뜰 때 한 번 읽어 둔다 (2-07).
+ * 가입 폼 값 검사와 GET /codes 가 같이 쓴다. 파일이 없거나 코드가 겹치면 서버가 뜨지 않는다.
+ */
+@Component
+public class CodeTable {
+
+    private static final TypeReference<List<CodeItem>> ITEM_LIST = new TypeReference<>() {
+    };
+
+    private final Map<CodeType, List<CodeItem>> items = new EnumMap<>(CodeType.class);
+    private final Map<CodeType, Set<String>> codes = new EnumMap<>(CodeType.class);
+
+    public CodeTable(JsonMapper jsonMapper) {
+        for (CodeType type : CodeType.values()) {
+            List<CodeItem> loaded = List.copyOf(read(jsonMapper, type));
+            Set<String> loadedCodes = new HashSet<>();
+            for (CodeItem item : loaded) {
+                if (item.code() == null || item.name() == null || !loadedCodes.add(item.code())) {
+                    throw new IllegalStateException(type.fileName() + " 에 비었거나 겹치는 코드가 있어요: " + item);
+                }
+            }
+            if (loaded.isEmpty()) {
+                throw new IllegalStateException(type.fileName() + " 이 비어 있어요.");
+            }
+            items.put(type, loaded);
+            codes.put(type, Set.copyOf(loadedCodes));
+        }
+    }
+
+    /** 파일 순서 그대로 */
+    public List<CodeItem> list(CodeType type) {
+        return items.get(type);
+    }
+
+    public boolean contains(CodeType type, String code) {
+        return codes.get(type).contains(code);
+    }
+
+    /** 코드표에 없는 값만 (보낸 순서대로, 중복 없이) */
+    public List<String> unknownCodes(CodeType type, Collection<String> values) {
+        Set<String> unknown = new LinkedHashSet<>();
+        for (String value : values) {
+            if (!contains(type, value)) {
+                unknown.add(value);
+            }
+        }
+        return List.copyOf(unknown);
+    }
+
+    private static List<CodeItem> read(JsonMapper jsonMapper, CodeType type) {
+        try (InputStream in = new ClassPathResource(type.fileName()).getInputStream()) {
+            return jsonMapper.readValue(in, ITEM_LIST);
+        } catch (IOException e) {
+            throw new UncheckedIOException(type.fileName() + " 을 읽지 못했어요.", e);
+        }
+    }
+}

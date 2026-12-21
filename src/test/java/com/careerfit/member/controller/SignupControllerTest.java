@@ -106,7 +106,7 @@ class SignupControllerTest {
         signup(VALID_REQUEST.replace("careerfit123!", "가".repeat(25)))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.error.code").value("VALIDATION_ERROR"))
-                .andExpect(jsonPath("$.error.details.password").isString());
+                .andExpect(jsonPath("$.error.details.password").value("비밀번호가 너무 길어요 (영문 72자, 한글 24자까지)"));
 
         verifyNoInteractions(users);
     }

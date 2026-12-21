@@ -36,9 +36,11 @@ public class Company {
         this.industry = industry;
     }
 
-    // 다시 수집했을 때 기존에 있는 회사 정보 업데이트
+    // 다시 수집했을 때 기존에 있는 회사 정보 업데이트, 값 없으면 기존 값 유지
     public void updateInfo(String name, String industry) {
-        this.name = name;
+        if (name != null) {
+            this.name = name;
+        }
         if (industry != null) {
             this.industry = industry;
         }
