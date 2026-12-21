@@ -140,6 +140,23 @@ class JobPostingQueryRepositoryTest {
     }
 
     @Test
+    void 연차가_빈칸인_공고는_new에_안_나오고_exp에는_나온다() {
+        // 수집 데이터에서 연차 숫자가 비어 있는 공고는 글자가 '경력' 이라 신입 공고가 아니다
+        jdbcTemplate.update("""
+                INSERT INTO job_postings (company_id, external_id, url, title, career, min_years, max_years, posted_at, status)
+                SELECT id, 'TEST-CAREER-BLANK', 'https://example.com/test-career-blank', '[테스트] 연차 빈칸 공고',
+                       '경력', NULL, NULL, '2026-12-20 09:00:00+09', 'open'
+                FROM companies WHERE saramin_company_id = 'SEED-C001'
+                """);
+
+        assertThat(search(cond(null, null, null, "new", null)))
+                .containsExactly("SEED-1005", "SEED-1004", "SEED-1002");
+        assertThat(search(cond(null, null, null, "exp", null)))
+                .containsExactly("TEST-CAREER-BLANK", "SEED-1009", "SEED-1008", "SEED-1007", "SEED-1005",
+                        "SEED-1003", "SEED-1004", "SEED-1001");
+    }
+
+    @Test
     void 검색어는_제목_기업이름_키워드에서_대소문자_무시하고_찾는다() {
         // 제목에 백엔드: 1001 · 1005 · 1008 / 키워드에 백엔드: 1003 · 1004 · 1009
         assertThat(search(cond("백엔드", null, null, null, null)))
