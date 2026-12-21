@@ -88,7 +88,7 @@ public record ProfileRequest(
         return cleaned;
     }
 
-    /** 태그 칸: 정리 → 개수 → 길이 */
+    /** 태그 칸: 정리 → 개수 → 길이 → 제어 문자 */
     private static List<String> tags(String field, List<String> values, int min, Map<String, Object> errors) {
         List<String> cleaned = clean(field, values, errors);
         if (cleaned == null) {
@@ -99,6 +99,9 @@ public record ProfileRequest(
         }
         if (cleaned.stream().anyMatch(tag -> tag.codePointCount(0, tag.length()) > MAX_TAG_LENGTH)) {
             errors.put(field, "태그 하나는 " + MAX_TAG_LENGTH + "자까지 넣을 수 있어요.");
+        } else if (cleaned.stream().anyMatch(tag -> tag.chars().anyMatch(Character::isISOControl))) {
+            // \u0000 은 PostgreSQL 이 저장하지 못해서(500) 막는다. 줄바꿈 · 탭도 한 줄 태그에는 안 맞음 (2-08 제목과 같은 규칙)
+            errors.put(field, "태그에 쓸 수 없는 문자가 있어요.");
         }
         return cleaned;
     }

@@ -82,6 +82,19 @@ class ProfileServiceTest {
     }
 
     @Test
+    void 태그에_NULL_문자가_섞이면_400이고_DB에_쓰지_않는다() {
+        ProfileRequest bad = new ProfileRequest(List.of("84"), null, List.of("101000"), null, null, null, null,
+                List.of("a\u0000b"), null);
+
+        assertThatThrownBy(() -> profileService.save(userId, bad))
+                .isInstanceOfSatisfying(BusinessException.class, e -> {
+                    assertThat(e.getErrorCode()).isEqualTo(ErrorCode.VALIDATION_ERROR);
+                    assertThat(e.getDetails()).containsKey("skills");
+                });
+        assertThat(profiles.findById(userId)).isEmpty();
+    }
+
+    @Test
     void 없는_회원이면_401() {
         assertThatThrownBy(() -> profileService.save(Long.MAX_VALUE, fullRequest()))
                 .isInstanceOfSatisfying(BusinessException.class,
