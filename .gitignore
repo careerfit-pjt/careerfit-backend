@@ -20,3 +20,6 @@ application-local.yml
 
 # 업로드 파일 (2-08 이력서 PDF, careerfit.storage.dir 기본값)
 storage/
+
+# 기업 · 공고 데이터 (2-01, careerfit.import.dir 기본값)
+import-data/
