@@ -41,4 +41,8 @@ public interface UserRepository extends JpaRepository<User, Long> {
             WHERE id = :userId AND primary_resume_id IS NULL
             """, nativeQuery = true)
     int setPrimaryResumeIfEmpty(@Param("userId") Long userId, @Param("resumeId") Long resumeId);
+
+    /** 지금 대표 이력서 번호. 대표가 없으면 null (3-05 suggest_primary) */
+    @Query(value = "SELECT primary_resume_id FROM users WHERE id = :userId", nativeQuery = true)
+    Long findPrimaryResumeId(@Param("userId") Long userId);
 }
