@@ -20,6 +20,7 @@ import com.careerfit.global.auth.JwtProperties;
 import com.careerfit.global.auth.JwtProvider;
 import com.careerfit.global.config.PasswordConfig;
 import com.careerfit.member.entity.User;
+import com.careerfit.member.repository.UserProfileRepository;
 import com.careerfit.member.repository.UserRepository;
 import com.careerfit.member.service.AuthService;
 import com.careerfit.member.service.MeService;
@@ -60,6 +61,9 @@ class AuthControllerTest {
 
     @MockitoBean
     UserRepository users;
+
+    @MockitoBean
+    UserProfileRepository profiles;
 
     /** 지금 시각을 고정 (last_login_at · 토큰 만료 확인용) */
     private static final Instant NOW = Instant.parse("2026-12-17T01:00:00Z");

@@ -14,6 +14,7 @@ import java.util.Optional;
 import com.careerfit.global.auth.JwtProvider;
 import com.careerfit.global.config.PasswordConfig;
 import com.careerfit.member.entity.User;
+import com.careerfit.member.repository.UserProfileRepository;
 import com.careerfit.member.repository.UserRepository;
 import com.careerfit.member.service.MeService;
 import org.junit.jupiter.api.BeforeEach;
@@ -44,6 +45,9 @@ class NameChangeControllerTest {
 
     @TestBean
     Clock clock;
+
+    @MockitoBean
+    UserProfileRepository profiles;
 
     static Clock clock() {
         return Clock.fixed(Instant.parse("2026-12-21T01:00:00Z"), ZoneOffset.UTC);

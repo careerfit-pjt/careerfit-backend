@@ -29,6 +29,7 @@ public enum ErrorCode {
 
     // 회원정보 (2-04)
     WRONG_CURRENT_PASSWORD(HttpStatus.BAD_REQUEST, "현재 비밀번호가 틀렸습니다."),
+    PROFILE_REQUIRED(HttpStatus.CONFLICT, "가입 폼을 먼저 작성해 주세요."),
 
     // 자소서 (2-05)
     JOB_POSTING_NOT_FOUND(HttpStatus.NOT_FOUND, "공고를 찾을 수 없어요."),
