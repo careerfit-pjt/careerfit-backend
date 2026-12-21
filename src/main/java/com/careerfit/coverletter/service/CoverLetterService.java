@@ -19,6 +19,8 @@ import com.careerfit.member.repository.UserRepository;
 import com.careerfit.posting.entity.JobPosting;
 import com.careerfit.posting.repository.JobPostingRepository;
 import lombok.RequiredArgsConstructor;
+import org.hibernate.exception.ConstraintViolationException;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -52,7 +54,17 @@ public class CoverLetterService {
         }
 
         CoverLetter letter = new CoverLetter(userId, posting, request.title(), request.content(), now());
-        return CoverLetterResponse.of(coverLetters.save(letter));
+
+        // 동시에 두 번 저장하면 둘 다 위의 중복 확인을 지나칠 수 있음 → DB UNIQUE 에러를 409 로
+        try {
+            return CoverLetterResponse.of(coverLetters.saveAndFlush(letter));
+        } catch (DataIntegrityViolationException e) {
+            if (e.getCause() instanceof ConstraintViolationException violation
+                    && "uq_cover_letters_user_posting".equals(violation.getConstraintName())) {
+                throw new BusinessException(ErrorCode.COVER_LETTER_EXISTS);
+            }
+            throw e;
+        }
     }
 
     /** GET /cover-letters. job_posting_id 가 있으면 그 공고 것만, common=true 면 공통만, 둘 다 없으면 전체 */

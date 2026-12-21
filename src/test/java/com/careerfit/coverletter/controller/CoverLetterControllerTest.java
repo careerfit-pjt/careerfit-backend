@@ -1,6 +1,8 @@
 package com.careerfit.coverletter.controller;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.doReturn;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
@@ -15,6 +17,7 @@ import com.careerfit.posting.entity.Company;
 import com.careerfit.posting.entity.JobPosting;
 import com.careerfit.posting.repository.CompanyRepository;
 import com.careerfit.posting.repository.JobPostingRepository;
+import com.careerfit.coverletter.repository.CoverLetterRepository;
 import com.jayway.jsonpath.JsonPath;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -23,10 +26,13 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
+import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 import org.springframework.transaction.annotation.Transactional;
+
+import java.util.Optional;
 
 /** 진짜 DB 로 자소서 API 확인 (2-05) */
 @SpringBootTest
@@ -50,6 +56,10 @@ class CoverLetterControllerTest {
 
     @Autowired
     JobPostingRepository jobPostings;
+
+    @MockitoSpyBean
+    CoverLetterRepository coverLetters;
+
 
     String myToken;
     String otherToken;
@@ -107,6 +117,17 @@ class CoverLetterControllerTest {
                 .andExpect(jsonPath("$.data.job_posting").isEmpty());
         create(myToken, null, "공통 2")
                 .andExpect(status().isCreated());
+    }
+
+    @Test
+    void 동시에_저장해서_중복_확인을_지나쳐도_409() throws Exception {
+        create(myToken, postingId, "먼저 저장된 것").andExpect(status().isCreated());
+        // 중복 확인이 "없음"으로 나오게 해서, 동시에 통과한 상황을 만든다
+        doReturn(Optional.empty()).when(coverLetters).findByUserIdAndJobPostingId(any(), any());
+
+        create(myToken, postingId, "동시에 온 두 번째")
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.error.code").value("COVER_LETTER_EXISTS"));
     }
 
     @Test
