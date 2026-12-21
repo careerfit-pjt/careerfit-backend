@@ -15,13 +15,14 @@ import com.careerfit.resume.entity.Resume;
 import com.careerfit.resume.repository.ResumeQueryRepository;
 import com.careerfit.resume.repository.ResumeRepository;
 import lombok.RequiredArgsConstructor;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 /**
- * 이력서 업로드 · 목록 · 삭제 (2-08).
+ * 이력서 업로드 · 목록 · 삭제 (2-08), 대표 이력서 (2-09).
  * DB 줄과 디스크 파일을 같이 다루므로, 트랜잭션 결과에 맞춰 파일을 정리한다.
  * - 업로드: 줄 저장 → 파일 저장 → file_url 기록. 트랜잭션이 실패하면 저장한 파일을 지움
  * - 삭제: 줄 삭제가 커밋된 뒤에 파일을 지움 (커밋 전에 지웠다가 롤백되면 파일만 사라지므로)
@@ -52,7 +53,10 @@ public class ResumeService {
         }
         resumes.flush();
 
-        // 3-04(PDF → 줄 나누기)는 여기서 이어서 실행할 예정. 2-09가 붙으면 첫 이력서는 대표가 됨
+        // 대표가 없으면 (첫 이력서, 또는 대표를 지운 뒤) 이 이력서가 대표 (2-09)
+        users.setPrimaryResumeIfEmpty(userId, resumeId);
+
+        // 3-04(PDF → 줄 나누기)는 여기서 이어서 실행할 예정
         return resumeQueries.findOne(userId, resumeId).orElseThrow();
     }
 
@@ -71,6 +75,30 @@ public class ResumeService {
         resumes.delete(resume);
         resumes.flush();
         afterCommit(() -> fileStore.delete(resumeId));
+    }
+
+    /**
+     * 대표 이력서 지정 (2-09). 없으면 404, 남의 것이면 403 NOT_YOUR_RESUME.
+     * 바꾼 뒤 추천 다시 계산(5-01)은 5-01 에서 연결한다.
+     */
+    @Transactional
+    public Long setPrimary(Long userId, Long resumeId) {
+        Resume resume = resumes.findById(resumeId).orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND));
+        if (!resume.getUserId().equals(userId)) {
+            throw new BusinessException(ErrorCode.NOT_YOUR_RESUME);
+        }
+        // 확인과 UPDATE 사이에 이력서가 지워졌으면 0줄 → 404
+        // 지우는 중(커밋 전)이었으면 UPDATE 는 되지만 삭제가 커밋되면서 외래키 검사에 걸림 → 이것도 404
+        int updated;
+        try {
+            updated = users.setPrimaryResume(userId, resumeId);
+        } catch (DataIntegrityViolationException e) {
+            throw new BusinessException(ErrorCode.NOT_FOUND);
+        }
+        if (updated == 0) {
+            throw new BusinessException(ErrorCode.NOT_FOUND);
+        }
+        return resumeId;
     }
 
     /** 본인 이력서 PDF. 줄은 있는데 파일이 없으면 (직접 지운 경우 등) 404 */

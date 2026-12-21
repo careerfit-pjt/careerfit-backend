@@ -37,7 +37,10 @@ public enum ErrorCode {
 
     // 이력서 (2-08)
     FILE_TOO_LARGE(HttpStatus.CONTENT_TOO_LARGE, "PDF는 10MB까지 올릴 수 있어요."),
-    NOT_PDF(HttpStatus.UNSUPPORTED_MEDIA_TYPE, "PDF 파일만 올릴 수 있어요.");
+    NOT_PDF(HttpStatus.UNSUPPORTED_MEDIA_TYPE, "PDF 파일만 올릴 수 있어요."),
+
+    // 대표 이력서 (2-09)
+    NOT_YOUR_RESUME(HttpStatus.FORBIDDEN, "본인 이력서만 대표로 정할 수 있어요.");
 
     private final HttpStatus status;
     private final String message;
