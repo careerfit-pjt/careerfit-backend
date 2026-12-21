@@ -2,10 +2,14 @@ package com.careerfit.member.service;
 
 import com.careerfit.global.error.BusinessException;
 import com.careerfit.global.error.ErrorCode;
+import com.careerfit.member.dto.AlertSettingsRequest;
+import com.careerfit.member.dto.AlertSettingsResponse;
 import com.careerfit.member.dto.NameChangeRequest;
 import com.careerfit.member.dto.PasswordChangeRequest;
 import com.careerfit.member.dto.UserResponse;
 import com.careerfit.member.entity.User;
+import com.careerfit.member.entity.UserProfile;
+import com.careerfit.member.repository.UserProfileRepository;
 import com.careerfit.member.repository.UserRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -24,6 +28,7 @@ public class MeService {
     private final UserRepository users;
     private final PasswordEncoder passwordEncoder;
     private final Clock clock;
+    private final UserProfileRepository profiles;
 
     @Transactional(readOnly = true)
     public UserResponse getMe(Long userId) {
@@ -57,5 +62,18 @@ public class MeService {
                 .orElseThrow(() -> new BusinessException(ErrorCode.UNAUTHORIZED));
         user.changeName(request.name());
         return UserResponse.of(user, users.hasProfile(userId));
+    }
+
+    /** PATCH /me/alert-settings: 알림 칸은 가입 폼 줄에 있어서 폼 안 끝냈으면 409 */
+    @Transactional
+    public AlertSettingsResponse changeAlertSettings(Long userId, AlertSettingsRequest request) {
+        if (!users.existsById(userId)) {
+            throw new BusinessException(ErrorCode.UNAUTHORIZED);
+        }
+        UserProfile profile = profiles.findById(userId)
+                .orElseThrow(() -> new BusinessException(ErrorCode.PROFILE_REQUIRED));
+
+        profile.changeAlertSettings(request.alertEnabled(), request.alertMinScore());
+        return AlertSettingsResponse.of(profile);
     }
 }

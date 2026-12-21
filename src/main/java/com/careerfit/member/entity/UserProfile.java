@@ -96,4 +96,14 @@ public class UserProfile {
         this.certificates = new ArrayList<>(form.certificates());
         this.updatedAt = updatedAt;
     }
+
+    /** 알림 설정 바꾸기 null 인 칸 그대로 */
+    public void changeAlertSettings(Boolean alertEnabled, Integer alertMinScore) {
+        if (alertEnabled != null) {
+            this.alertEnabled = alertEnabled;
+        }
+        if (alertMinScore != null) {
+            this.alertMinScore = alertMinScore;
+        }
+    }
 }
