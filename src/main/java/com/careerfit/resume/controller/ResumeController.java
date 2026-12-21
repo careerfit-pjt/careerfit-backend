@@ -5,10 +5,13 @@ import java.util.List;
 
 import com.careerfit.global.auth.LoginUser;
 import com.careerfit.global.response.ApiResponse;
+import com.careerfit.resume.dto.ResumeRevisionRequest;
+import com.careerfit.resume.dto.ResumeRevisionResponse;
 import com.careerfit.resume.dto.ResumeSummaryResponse;
 import com.careerfit.resume.service.PdfUpload;
 import com.careerfit.resume.service.ResumeService;
 import com.careerfit.resume.service.ResumeService.ResumeFile;
+import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.core.io.FileSystemResource;
 import org.springframework.core.io.Resource;
@@ -21,12 +24,13 @@ import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.multipart.MultipartFile;
 
-/** 이력서 업로드 · 목록 · 삭제 · PDF 보기 (2-08). 전부 로그인 필요 */
+/** 이력서 업로드 · 목록 · 삭제 · PDF 보기 (2-08), 수정 = 새 버전 (3-05). 전부 로그인 필요 */
 @RestController
 @RequiredArgsConstructor
 public class ResumeController {
@@ -50,6 +54,14 @@ public class ResumeController {
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void delete(@LoginUser Long userId, @PathVariable Long id) {
         resumeService.delete(userId, id);
+    }
+
+    /** 이력서 수정 (3-05). 고친 내용으로 새 이력서를 만들고 201 + suggest_primary */
+    @PostMapping("/resumes/{id}/revisions")
+    @ResponseStatus(HttpStatus.CREATED)
+    public ApiResponse<ResumeRevisionResponse> revise(@LoginUser Long userId, @PathVariable Long id,
+                                                      @Valid @RequestBody ResumeRevisionRequest request) {
+        return ApiResponse.of(resumeService.revise(userId, id, request));
     }
 
     /** file_url(/files/resumes/{id}.pdf) 로 PDF 를 받음. 본인 것만. 브라우저에서 바로 열리게 inline */

@@ -87,8 +87,8 @@ public class JobPostingQueryRepository {
 
         // 경력: 글자('경력 3~5년')가 제각각이라 숫자 칸으로 판단
         switch (condition.career()) {
-            case NEW -> clauses.add("COALESCE(jp.min_years, 0) = 0");                 // 신입 지원 가능
-            case EXP -> clauses.add("(jp.max_years IS NULL OR jp.max_years > 0)");   // 신입만 뽑는 공고(0~0) 제외
+            case NEW -> clauses.add("jp.min_years = 0");                               // 신입 지원 가능 (빈칸은 신입으로 안 봄)
+            case EXP -> clauses.add("(jp.max_years IS NULL OR jp.max_years > 0)");   // 신입만 뽑는 공고(0~0) 제외, 연차 빈칸은 경력으로 남김
             case ANY -> { }
         }
 

@@ -11,12 +11,19 @@ import jakarta.persistence.Table;
 import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
+import org.hibernate.annotations.DynamicUpdate;
 import org.hibernate.annotations.Generated;
 import org.hibernate.generator.EventType;
 
+/**
+ * 회원 (users).
+ * primary_resume_id 는 대표 이력서 지정 (2-09) 이 UPDATE 문으로 직접 바꾼다.
+ * 이름 변경 · 로그인 기록이 읽어 둔 옛 값으로 덮어쓰지 않도록 바뀐 칸만 UPDATE 한다 (@DynamicUpdate).
+ */
 @Entity
 @Table(name = "users")
 @Getter
+@DynamicUpdate
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
 public class User {
 

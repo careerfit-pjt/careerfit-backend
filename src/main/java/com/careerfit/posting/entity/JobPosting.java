@@ -1,5 +1,6 @@
 package com.careerfit.posting.entity;
 
+import com.careerfit.posting.dto.CloseType;
 import com.careerfit.posting.dto.JobPostingData;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
@@ -111,7 +112,7 @@ public class JobPosting {
         this.educationCode = educationCode;
         this.keywords = keywords;
         this.postedAt = postedAt;
-        this.deadline = deadline;
+        this.deadline = deadlineOf(closeType, deadline);
         this.closeType = closeType;
         this.rawContent = rawContent;
         this.modifiedAt = modifiedAt;
@@ -139,7 +140,7 @@ public class JobPosting {
         this.educationCode = data.educationCode();
         this.keywords = data.keywords();
         this.postedAt = data.postedAt();
-        this.deadline = data.deadline();
+        this.deadline = deadlineOf(data.closeType(), data.deadline());
         this.closeType = data.closeType();
         this.modifiedAt = data.modifiedAt();
     }
@@ -153,6 +154,12 @@ public class JobPosting {
             this.rawContent = newRawContent;
             this.parseStatus = "pending";
         }
+    }
+
+    /** 채용시(2), 상시(3), 수시(4)는 정해진 마감일이 없어서 비운다 (2-03) */
+    private static Instant deadlineOf(String closeType, Instant deadline) {
+        String code = CloseType.toCode(closeType);
+        return code == null || code.equals(CloseType.DEADLINE.code()) ? deadline : null;
     }
 
     private static List<String> copyOrEmpty(List<String> values) {
