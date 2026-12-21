@@ -28,7 +28,7 @@ public class PostingParseService {
     private final PostingParseSaveService saveService;
     private final AiPostingClient aiPostingClient;
 
-    /** 여러 공고 정리. 데이터 적재(LocalDataLoader) 뒤 PostingParseRunner 로 부른다 */
+    /** 여러 공고 정리. 데이터 적재(import-data) 뒤 PostingParseRunner 로 부른다 */
     public ParseSummary parse(ParseMode mode) {
         List<ParseTarget> targets = parseRepository.findTargets(mode);
         log.info("공고 다시 정리 시작: mode={}, 대상 {}건", mode, targets.size());
