@@ -36,7 +36,10 @@ public enum ErrorCode {
 
     // 이력서 (2-08)
     FILE_TOO_LARGE(HttpStatus.CONTENT_TOO_LARGE, "PDF는 10MB까지 올릴 수 있어요."),
-    NOT_PDF(HttpStatus.UNSUPPORTED_MEDIA_TYPE, "PDF 파일만 올릴 수 있어요.");
+    NOT_PDF(HttpStatus.UNSUPPORTED_MEDIA_TYPE, "PDF 파일만 올릴 수 있어요."),
+
+    // AI 서버 호출 (3-03)
+    AI_FAILED(HttpStatus.BAD_GATEWAY, "잠시 후 다시 시도해 주세요.");
 
     private final HttpStatus status;
     private final String message;
