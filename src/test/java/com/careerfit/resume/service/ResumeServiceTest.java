@@ -164,6 +164,15 @@ class ResumeServiceTest {
                         e -> assertThat(e.getErrorCode()).isEqualTo(ErrorCode.NOT_FOUND));
     }
 
+    @Test
+    void 제목에_NULL_문자가_섞이면_400() {
+        assertThatThrownBy(() -> upload(me, "a\u0000b"))
+                .isInstanceOfSatisfying(BusinessException.class, e -> {
+                    assertThat(e.getErrorCode()).isEqualTo(ErrorCode.VALIDATION_ERROR);
+                    assertThat(e.getDetails()).containsKey("title");
+                });
+    }
+
     private ResumeSummaryResponse upload(Long userId, String title) {
         MockMultipartFile file = new MockMultipartFile("file", "resume.pdf", "application/pdf", PdfUploadTest.PDF);
         return resumeService.upload(userId, PdfUpload.of(file, title));

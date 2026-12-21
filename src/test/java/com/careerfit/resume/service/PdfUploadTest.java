@@ -36,6 +36,17 @@ class PdfUploadTest {
     }
 
     @Test
+    void 제목에_제어_문자가_있으면_400() {
+        for (String title : new String[]{"a\u0000b", "첫 줄\n둘째 줄", "a\tb", "a\u007Fb"}) {
+            assertThatThrownBy(() -> PdfUpload.of(pdf("a.pdf", PDF), title))
+                    .isInstanceOfSatisfying(BusinessException.class, e -> {
+                        assertThat(e.getErrorCode()).isEqualTo(ErrorCode.VALIDATION_ERROR);
+                        assertThat(e.getDetails()).containsEntry("title", "제목에 쓸 수 없는 문자가 있어요.");
+                    });
+        }
+    }
+
+    @Test
     void 제목은_100자까지_된다() {
         assertThat(PdfUpload.of(pdf("a.pdf", PDF), "가".repeat(100)).title()).hasSize(100);
     }

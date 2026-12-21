@@ -15,7 +15,7 @@ import org.springframework.web.multipart.MultipartFile;
  * 업로드 요청 검사 (2-08). 통과하면 저장할 제목이 정해진다.
  * - 파일: 비었으면 400, 10MB 넘으면 413 FILE_TOO_LARGE, PDF 가 아니면 415 NOT_PDF
  * - PDF 인지는 확장자 · Content-Type 이 아니라 파일 앞 5바이트(%PDF-)로 본다 (둘 다 바꿔서 보낼 수 있음)
- * - 제목: 필수 (없거나 빈칸이면 400), 앞뒤 공백 빼고 100자까지
+ * - 제목: 필수 (없거나 빈칸이면 400), 앞뒤 공백 빼고 100자까지, 제어 문자(\u0000, 줄바꿈 등)는 400
  */
 public record PdfUpload(MultipartFile file, String title) {
 
@@ -49,6 +49,10 @@ public record PdfUpload(MultipartFile file, String title) {
             throw invalid("title", "제목을 입력해 주세요.");
         }
         String trimmed = title.strip();
+        // \u0000 은 PostgreSQL 이 저장하지 못하고(500), 줄바꿈 등은 PDF 응답 헤더(파일 이름)에 들어가므로 막는다
+        if (trimmed.chars().anyMatch(Character::isISOControl)) {
+            throw invalid("title", "제목에 쓸 수 없는 문자가 있어요.");
+        }
         if (trimmed.length() > TITLE_MAX) {
             throw invalid("title", "제목은 " + TITLE_MAX + "자까지 쓸 수 있어요.");
         }
