@@ -1,0 +1,112 @@
+package com.careerfit.resume.service;
+
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.UncheckedIOException;
+import java.nio.file.Path;
+import java.util.List;
+
+import com.careerfit.global.auth.OwnerCheck;
+import com.careerfit.global.error.BusinessException;
+import com.careerfit.global.error.ErrorCode;
+import com.careerfit.member.repository.UserRepository;
+import com.careerfit.resume.dto.ResumeSummaryResponse;
+import com.careerfit.resume.entity.Resume;
+import com.careerfit.resume.repository.ResumeQueryRepository;
+import com.careerfit.resume.repository.ResumeRepository;
+import lombok.RequiredArgsConstructor;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
+
+/**
+ * 이력서 업로드 · 목록 · 삭제 (2-08).
+ * DB 줄과 디스크 파일을 같이 다루므로, 트랜잭션 결과에 맞춰 파일을 정리한다.
+ * - 업로드: 줄 저장 → 파일 저장 → file_url 기록. 트랜잭션이 실패하면 저장한 파일을 지움
+ * - 삭제: 줄 삭제가 커밋된 뒤에 파일을 지움 (커밋 전에 지웠다가 롤백되면 파일만 사라지므로)
+ */
+@Service
+@RequiredArgsConstructor
+public class ResumeService {
+
+    private final UserRepository users;
+    private final ResumeRepository resumes;
+    private final ResumeQueryRepository resumeQueries;
+    private final ResumeFileStore fileStore;
+
+    @Transactional
+    public ResumeSummaryResponse upload(Long userId, PdfUpload upload) {
+        // 토큰은 맞는데 회원이 없음 (탈퇴 등) → /me 와 같이 401
+        if (!users.existsById(userId)) {
+            throw new BusinessException(ErrorCode.UNAUTHORIZED);
+        }
+        Resume resume = resumes.saveAndFlush(new Resume(userId, upload.title()));
+        Long resumeId = resume.getId();
+
+        afterRollback(() -> fileStore.delete(resumeId));
+        try (InputStream content = upload.file().getInputStream()) {
+            resume.attachFile(fileStore.save(resumeId, content));
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+        resumes.flush();
+
+        // 3-04(PDF → 줄 나누기)는 여기서 이어서 실행할 예정. 2-09가 붙으면 첫 이력서는 대표가 됨
+        return resumeQueries.findOne(userId, resumeId).orElseThrow();
+    }
+
+    @Transactional(readOnly = true)
+    public List<ResumeSummaryResponse> list(Long userId) {
+        return resumeQueries.findAllByUser(userId);
+    }
+
+    /**
+     * 줄 · 추천 · 분석은 DB 가 cascade 로 지우고, 대표였다면 users.primary_resume_id 는 DB 가 NULL 로 바꾼다
+     * (V2 스키마의 ON DELETE CASCADE / SET NULL).
+     */
+    @Transactional
+    public void delete(Long userId, Long resumeId) {
+        Resume resume = findOwned(userId, resumeId);
+        resumes.delete(resume);
+        resumes.flush();
+        afterCommit(() -> fileStore.delete(resumeId));
+    }
+
+    /** 본인 이력서 PDF. 줄은 있는데 파일이 없으면 (직접 지운 경우 등) 404 */
+    @Transactional(readOnly = true)
+    public ResumeFile file(Long userId, Long resumeId) {
+        Resume resume = findOwned(userId, resumeId);
+        Path path = fileStore.open(resumeId).orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND));
+        return new ResumeFile(resume.getTitle(), path);
+    }
+
+    public record ResumeFile(String title, Path path) {
+    }
+
+    private Resume findOwned(Long userId, Long resumeId) {
+        Resume resume = resumes.findById(resumeId).orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND));
+        OwnerCheck.validate(resume.getUserId(), userId);
+        return resume;
+    }
+
+    private static void afterRollback(Runnable action) {
+        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+            @Override
+            public void afterCompletion(int status) {
+                if (status != STATUS_COMMITTED) {
+                    action.run();
+                }
+            }
+        });
+    }
+
+    private static void afterCommit(Runnable action) {
+        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+            @Override
+            public void afterCommit() {
+                action.run();
+            }
+        });
+    }
+}

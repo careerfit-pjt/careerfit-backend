@@ -32,7 +32,11 @@ public enum ErrorCode {
 
     // 자소서 (2-05)
     JOB_POSTING_NOT_FOUND(HttpStatus.NOT_FOUND, "공고를 찾을 수 없어요."),
-    COVER_LETTER_EXISTS(HttpStatus.CONFLICT, "이 공고에 쓴 자소서가 이미 있어요.");
+    COVER_LETTER_EXISTS(HttpStatus.CONFLICT, "이 공고에 쓴 자소서가 이미 있어요."),
+
+    // 이력서 (2-08)
+    FILE_TOO_LARGE(HttpStatus.CONTENT_TOO_LARGE, "PDF는 10MB까지 올릴 수 있어요."),
+    NOT_PDF(HttpStatus.UNSUPPORTED_MEDIA_TYPE, "PDF 파일만 올릴 수 있어요.");
 
     private final HttpStatus status;
     private final String message;

@@ -1,0 +1,186 @@
+package com.careerfit.resume.service;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+import java.nio.file.Files;
+import java.util.List;
+
+import com.careerfit.global.error.BusinessException;
+import com.careerfit.global.error.ErrorCode;
+import com.careerfit.resume.dto.ResumeSummaryResponse;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.mock.web.MockMultipartFile;
+import org.springframework.transaction.support.TransactionTemplate;
+
+/**
+ * 진짜 DB + 디스크로 확인 (2-08).
+ * 파일 정리가 커밋 · 롤백 뒤에 일어나는지 봐야 해서 테스트에 @Transactional 을 붙이지 않고,
+ * 끝나면 만든 회원을 지운다 (resumes · resume_items 는 cascade 로 같이 지워짐).
+ */
+@SpringBootTest
+class ResumeServiceTest {
+
+    @Autowired
+    ResumeService resumeService;
+
+    @Autowired
+    ResumeFileStore fileStore;
+
+    @Autowired
+    JdbcTemplate jdbc;
+
+    @Autowired
+    TransactionTemplate tx;
+
+    Long me;
+    Long other;
+
+    @BeforeEach
+    void setUp() {
+        me = createUser("me");
+        other = createUser("other");
+    }
+
+    @AfterEach
+    void tearDown() {
+        List<Long> resumeIds = jdbc.queryForList(
+                "SELECT id FROM resumes WHERE user_id IN (?, ?)", Long.class, me, other);
+        resumeIds.forEach(fileStore::delete);
+        jdbc.update("DELETE FROM users WHERE id IN (?, ?)", me, other);
+    }
+
+    @Test
+    void 업로드하면_줄과_파일이_저장되고_요약을_돌려준다() throws Exception {
+        ResumeSummaryResponse saved = upload(me, "2026 하반기 백엔드");
+
+        assertThat(saved.title()).isEqualTo("2026 하반기 백엔드");
+        assertThat(saved.fileUrl()).isEqualTo("/files/resumes/" + saved.id() + ".pdf");
+        assertThat(saved.isPrimary()).isFalse();   // 첫 이력서 자동 대표는 2-09
+        assertThat(saved.itemsCount()).isZero();   // 줄 나누기는 3-04
+        assertThat(saved.createdAt().getOffset().getId()).isEqualTo("+09:00");
+        assertThat(jdbc.queryForObject("SELECT file_url FROM resumes WHERE id = ?", String.class, saved.id()))
+                .isEqualTo(saved.fileUrl());
+        assertThat(Files.readAllBytes(fileStore.open(saved.id()).orElseThrow())).isEqualTo(PdfUploadTest.PDF);
+    }
+
+    @Test
+    void 트랜잭션이_롤백되면_저장한_파일도_지운다() {
+        Long[] resumeId = new Long[1];
+
+        tx.executeWithoutResult(status -> {
+            resumeId[0] = upload(me, "롤백").id();
+            assertThat(fileStore.open(resumeId[0])).isPresent();
+            status.setRollbackOnly();
+        });
+
+        assertThat(fileStore.open(resumeId[0])).isEmpty();
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM resumes WHERE id = ?", Long.class, resumeId[0]))
+                .isZero();
+    }
+
+    @Test
+    void 없는_회원이면_401이고_아무것도_안_남는다() {
+        Long ghost = createUser("ghost");
+        jdbc.update("DELETE FROM users WHERE id = ?", ghost);
+
+        assertThatThrownBy(() -> upload(ghost, "x"))
+                .isInstanceOfSatisfying(BusinessException.class,
+                        e -> assertThat(e.getErrorCode()).isEqualTo(ErrorCode.UNAUTHORIZED));
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM resumes WHERE user_id = ?", Long.class, ghost)).isZero();
+    }
+
+    @Test
+    void 목록은_내_이력서만_최근_것부터_대표와_줄_수를_붙여서() {
+        ResumeSummaryResponse first = upload(me, "첫 번째");
+        ResumeSummaryResponse second = upload(me, "두 번째");
+        upload(other, "남의 이력서");
+        jdbc.update("UPDATE users SET primary_resume_id = ? WHERE id = ?", first.id(), me);
+        jdbc.update("INSERT INTO resume_items (resume_id, type, content) VALUES (?, 'skill', 'Java'), (?, 'skill', 'Spring')",
+                first.id(), first.id());
+
+        List<ResumeSummaryResponse> list = resumeService.list(me);
+
+        assertThat(list).extracting(ResumeSummaryResponse::id).containsExactly(second.id(), first.id());
+        assertThat(list).extracting(ResumeSummaryResponse::isPrimary).containsExactly(false, true);
+        assertThat(list).extracting(ResumeSummaryResponse::itemsCount).containsExactly(0L, 2L);
+    }
+
+    @Test
+    void 이력서가_없으면_빈_목록() {
+        assertThat(resumeService.list(me)).isEmpty();
+    }
+
+    @Test
+    void 대표_이력서를_지우면_줄_파일_대표가_같이_비워진다() {
+        ResumeSummaryResponse resume = upload(me, "대표");
+        jdbc.update("UPDATE users SET primary_resume_id = ? WHERE id = ?", resume.id(), me);
+        jdbc.update("INSERT INTO resume_items (resume_id, type, content) VALUES (?, 'skill', 'Java')", resume.id());
+
+        resumeService.delete(me, resume.id());
+
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM resumes WHERE id = ?", Long.class, resume.id())).isZero();
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM resume_items WHERE resume_id = ?", Long.class, resume.id()))
+                .isZero();
+        assertThat(jdbc.queryForObject("SELECT primary_resume_id FROM users WHERE id = ?", Long.class, me)).isNull();
+        assertThat(fileStore.open(resume.id())).isEmpty();
+    }
+
+    @Test
+    void 남의_이력서는_지울_수_없고_파일도_그대로() {
+        ResumeSummaryResponse resume = upload(other, "남의 이력서");
+
+        assertThatThrownBy(() -> resumeService.delete(me, resume.id()))
+                .isInstanceOfSatisfying(BusinessException.class,
+                        e -> assertThat(e.getErrorCode()).isEqualTo(ErrorCode.FORBIDDEN));
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM resumes WHERE id = ?", Long.class, resume.id())).isOne();
+        assertThat(fileStore.open(resume.id())).isPresent();
+    }
+
+    @Test
+    void 없는_이력서를_지우면_404() {
+        assertThatThrownBy(() -> resumeService.delete(me, Long.MAX_VALUE))
+                .isInstanceOfSatisfying(BusinessException.class,
+                        e -> assertThat(e.getErrorCode()).isEqualTo(ErrorCode.NOT_FOUND));
+    }
+
+    @Test
+    void PDF_보기는_본인만_되고_파일이_없으면_404() {
+        ResumeSummaryResponse resume = upload(me, "내 이력서");
+
+        assertThat(resumeService.file(me, resume.id()).title()).isEqualTo("내 이력서");
+        assertThatThrownBy(() -> resumeService.file(other, resume.id()))
+                .isInstanceOfSatisfying(BusinessException.class,
+                        e -> assertThat(e.getErrorCode()).isEqualTo(ErrorCode.FORBIDDEN));
+
+        fileStore.delete(resume.id());
+        assertThatThrownBy(() -> resumeService.file(me, resume.id()))
+                .isInstanceOfSatisfying(BusinessException.class,
+                        e -> assertThat(e.getErrorCode()).isEqualTo(ErrorCode.NOT_FOUND));
+    }
+
+    @Test
+    void 제목에_NULL_문자가_섞이면_400() {
+        assertThatThrownBy(() -> upload(me, "a\u0000b"))
+                .isInstanceOfSatisfying(BusinessException.class, e -> {
+                    assertThat(e.getErrorCode()).isEqualTo(ErrorCode.VALIDATION_ERROR);
+                    assertThat(e.getDetails()).containsKey("title");
+                });
+    }
+
+    private ResumeSummaryResponse upload(Long userId, String title) {
+        MockMultipartFile file = new MockMultipartFile("file", "resume.pdf", "application/pdf", PdfUploadTest.PDF);
+        return resumeService.upload(userId, PdfUpload.of(file, title));
+    }
+
+    private Long createUser(String name) {
+        String email = name + "-" + System.nanoTime() + "@resume.careerfit.test";
+        return jdbc.queryForObject(
+                "INSERT INTO users (email, name, password_hash) VALUES (?, ?, 'x') RETURNING id", Long.class, email, name);
+    }
+}
