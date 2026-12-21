@@ -19,6 +19,7 @@ public class PostingImportService {
     private final PostingFileReader reader;
     private final CompanyService companyService;
     private final JobPostingSaveService jobPostingSaveService;
+    private final JobPostingStatusService jobPostingStatusService;
 
     @Transactional
     public void importFrom(Path dir) {
@@ -27,6 +28,7 @@ public class PostingImportService {
 
         companyService.saveAll(companies);
         jobPostingSaveService.saveAll(postings);
+        jobPostingStatusService.refresh();
         log.info("가져오기 끝: 기업 {}개, 공고 {}개", companies.size(), postings.size());
     }
 }

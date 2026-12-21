@@ -45,3 +45,5 @@ careerfit:
     dir: ${STORAGE_DIR:./storage}  # 이력서 PDF 저장 폴더 (2-08). 그 아래 resumes/{번호}.pdf
   import:
     dir: ${IMPORT_DIR:./import-data}  # 기업 · 공고 데이터 폴더 (2-01). companies.json, postings.json
+  posting-status:
+    cron: "0 5 * * * *"   # 마감 처리 (2-03). 매시 5분, 서울 시각. "-" 면 끔
