@@ -101,6 +101,16 @@ class ProfileRequestTest {
                 .containsEntry("certificates", "30개까지 고를 수 있어요.");
     }
 
+    @Test
+    void 태그에_제어_문자가_있으면_400() {
+        ProfileRequest request = new ProfileRequest(List.of("84"), null, List.of("101000"), null, null, null, null,
+                List.of("Ja\u0000va"), List.of("정보처리\n기사"));
+
+        assertThat(errors(request))
+                .containsEntry("skills", "태그에 쓸 수 없는 문자가 있어요.")
+                .containsEntry("certificates", "태그에 쓸 수 없는 문자가 있어요.");
+    }
+
     private static ProfileRequest request(List<String> roles, List<String> regions, List<String> skills) {
         return new ProfileRequest(roles, null, regions, null, null, null, null, skills, null);
     }
