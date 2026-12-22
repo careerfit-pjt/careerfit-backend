@@ -43,7 +43,13 @@ public enum ErrorCode {
     NOT_YOUR_RESUME(HttpStatus.FORBIDDEN, "본인 이력서만 대표로 정할 수 있어요."),
 
     // AI 서버 호출 (3-03)
-    AI_FAILED(HttpStatus.BAD_GATEWAY, "잠시 후 다시 시도해 주세요.");
+    AI_FAILED(HttpStatus.BAD_GATEWAY, "잠시 후 다시 시도해 주세요."),
+
+    // 자세히 분석 (6-02)
+    POSITION_NOT_FOUND(HttpStatus.NOT_FOUND, "모집 부문을 찾을 수 없어요."),
+    NO_REQUIREMENTS(HttpStatus.UNPROCESSABLE_CONTENT, "요건이 정리되지 않은 공고라 분석할 수 없어요."),
+    NO_PRIMARY_RESUME(HttpStatus.UNPROCESSABLE_CONTENT, "대표 이력서를 먼저 정해 주세요."),
+    NO_RESUME_ITEMS(HttpStatus.UNPROCESSABLE_CONTENT, "대표 이력서에 정리된 내용이 없어요. 이력서 내용을 먼저 채워 주세요.");
 
     private final HttpStatus status;
     private final String message;
