@@ -37,13 +37,22 @@ public class Resume {
     @Column(name = "file_url")
     private String fileUrl;
 
+    /** OCR 로 읽은 이력서인지 (V5). 직접 고친 새 버전(3-05)은 false */
+    @Column(nullable = false, updatable = false)
+    private boolean ocr;
+
     @Generated(event = EventType.INSERT)
     @Column(name = "created_at", nullable = false, insertable = false, updatable = false)
     private Instant createdAt;
 
     public Resume(Long userId, String title) {
+        this(userId, title, false);
+    }
+
+    public Resume(Long userId, String title, boolean ocr) {
         this.userId = userId;
         this.title = title;
+        this.ocr = ocr;
     }
 
     /** 파일 이름에 이력서 번호를 쓰므로, 줄을 먼저 저장해 번호를 받은 뒤 붙인다 */
