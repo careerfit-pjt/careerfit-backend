@@ -81,6 +81,35 @@ class ResumeParserClientTest {
     }
 
     @Test
+    void ocr_칸이_없으면_false_true_면_true() throws Exception {
+        assertThat(fakeServer(200, "{\"data\": {\"parse_status\": \"rule_ok\", \"items\": [{\"type\": \"skill\", \"content\": \"Java\"}]}}", 0)
+                .parse(PDF).ocr()).isFalse();
+        server.stop(0);
+        assertThat(fakeServer(200, "{\"data\": {\"parse_status\": \"rule_ok\", \"ocr\": false, \"items\": [{\"type\": \"skill\", \"content\": \"Java\"}]}}", 0)
+                .parse(PDF).ocr()).isFalse();
+        server.stop(0);
+
+        ResumeParseResult scanned = fakeServer(200, """
+                {"data": {"parse_status": "rule_ok", "reason": null, "ocr": true,
+                  "items": [{"type": "skill", "content": "Java, Spring"}]}}
+                """, 0).parse(PDF);
+
+        assertThat(scanned.status()).isEqualTo(Status.OK);
+        assertThat(scanned.ocr()).isTrue();
+        assertThat(scanned.items()).containsExactly(new Item("skill", "Java, Spring"));
+    }
+
+    @Test
+    void 실패면_ocr_이_true_여도_false() throws Exception {
+        assertThat(fakeServer(200, "{\"data\": {\"parse_status\": \"failed\", \"reason\": \"no_items\", \"ocr\": true, \"items\": []}}", 0)
+                .parse(PDF)).isEqualTo(ResumeParseResult.failed("no_items"));
+        server.stop(0);
+        // 줄은 왔지만 규칙에 안 맞아 다 버려서 no_items 가 된 경우도
+        assertThat(fakeServer(200, "{\"data\": {\"parse_status\": \"rule_ok\", \"ocr\": true, \"items\": [{\"type\": \"intro\", \"content\": \"자기소개\"}]}}", 0)
+                .parse(PDF)).isEqualTo(ResumeParseResult.failed("no_items"));
+    }
+
+    @Test
     void AI가_못_읽었다고_하면_그_이유로_FAILED() throws Exception {
         ResumeParserClient client = fakeServer(200,
                 "{\"data\": {\"parse_status\": \"failed\", \"reason\": \"no_text\", \"items\": []}}", 0);

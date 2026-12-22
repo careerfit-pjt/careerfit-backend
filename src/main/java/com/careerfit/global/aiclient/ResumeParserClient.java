@@ -72,7 +72,10 @@ public class ResumeParserClient {
             return ResumeParseResult.failed(reason);
         }
         List<ResumeParseResult.Item> items = clean(data.items());
-        return items.isEmpty() ? ResumeParseResult.failed("no_items") : ResumeParseResult.ok(items);
+        // ocr 칸이 없는 AI 서버(#27 전)는 false 로 본다
+        return items.isEmpty()
+                ? ResumeParseResult.failed("no_items")
+                : ResumeParseResult.ok(items, Boolean.TRUE.equals(data.ocr()));
     }
 
     /** 종류가 5개 중 하나가 아니거나, 비었거나, 2,000자를 넘거나, \u0000 이 든 줄은 버리고 200줄까지만 */
@@ -112,7 +115,7 @@ public class ResumeParserClient {
     }
 
     @JsonIgnoreProperties(ignoreUnknown = true)
-    record Data(@JsonProperty("parse_status") String parseStatus, String reason, List<Item> items) {
+    record Data(@JsonProperty("parse_status") String parseStatus, String reason, List<Item> items, Boolean ocr) {
     }
 
     @JsonIgnoreProperties(ignoreUnknown = true)
