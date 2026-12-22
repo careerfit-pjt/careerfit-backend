@@ -6,10 +6,12 @@ import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
 
+import com.careerfit.recommend.dto.EmbeddingFilledEvent;
 import com.careerfit.recommend.dto.EmbeddingNeededEvent;
 import com.careerfit.recommend.dto.EmbeddingScope;
 import jakarta.annotation.PreDestroy;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.event.TransactionPhase;
@@ -25,10 +27,12 @@ import org.springframework.transaction.event.TransactionalEventListener;
 public class EmbeddingFillTrigger {
 
     private final EmbeddingFillService fillService;
+    private final ApplicationEventPublisher events;
     private final Map<EmbeddingScope, ThreadPoolExecutor> workers = new EnumMap<>(EmbeddingScope.class);
 
-    public EmbeddingFillTrigger(EmbeddingFillService fillService) {
+    public EmbeddingFillTrigger(EmbeddingFillService fillService, ApplicationEventPublisher events) {
         this.fillService = fillService;
+        this.events = events;
         for (EmbeddingScope scope : EmbeddingScope.values()) {
             workers.put(scope, newWorker(scope));
         }
@@ -55,6 +59,7 @@ public class EmbeddingFillTrigger {
         workers.get(scope).execute(() -> {
             try {
                 fillService.fill(scope);
+                events.publishEvent(new EmbeddingFilledEvent(scope));
             } catch (RuntimeException e) {
                 log.warn("좌표 채우기 멈춤, 다음에 이어서: {}, {}", scope, e.getMessage());
             }
