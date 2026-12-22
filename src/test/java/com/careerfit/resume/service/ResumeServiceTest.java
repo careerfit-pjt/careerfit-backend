@@ -2,15 +2,24 @@ package com.careerfit.resume.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.BDDMockito.given;
+import static org.mockito.BDDMockito.willAnswer;
 
 import java.nio.file.Files;
 import java.util.List;
 
+import com.careerfit.global.aiclient.ResumeParseResult;
+import com.careerfit.global.aiclient.ResumeParseResult.Item;
+import com.careerfit.global.aiclient.ResumeParserClient;
 import com.careerfit.global.error.BusinessException;
 import com.careerfit.global.error.ErrorCode;
 import com.careerfit.member.entity.User;
 import com.careerfit.member.repository.UserRepository;
+import com.careerfit.resume.dto.ResumeDetailResponse;
+import com.careerfit.resume.dto.ResumeItemResponse;
 import com.careerfit.resume.dto.ResumeSummaryResponse;
+import com.careerfit.resume.dto.ResumeUploadResponse;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -18,6 +27,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.mock.web.MockMultipartFile;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /**
@@ -43,11 +53,16 @@ class ResumeServiceTest {
     @Autowired
     UserRepository users;
 
+    /** 진짜 AI 서버 대신. 따로 정하지 않으면 '못 읽음'(줄 0개) */
+    @MockitoBean
+    ResumeParserClient resumeParser;
+
     Long me;
     Long other;
 
     @BeforeEach
     void setUp() {
+        given(resumeParser.parse(any())).willReturn(ResumeParseResult.failed("no_text"));
         me = createUser("me");
         other = createUser("other");
     }
@@ -338,7 +353,114 @@ class ResumeServiceTest {
         return jdbc.queryForObject("SELECT primary_resume_id FROM users WHERE id = ?", Long.class, userId);
     }
 
+    // ── 줄 나누기 · 상세 (3-04) ──
+
+    @Test
+    void 업로드하면_AI가_나눈_줄을_적힌_순서대로_저장하고_줄_수를_돌려준다() {
+        given(resumeParser.parse(PdfUploadTest.PDF)).willReturn(ResumeParseResult.ok(List.of(
+                new Item("career", "새빛소프트 플랫폼팀 2021.07 ~ 2025.09"),
+                new Item("project", "독서 기록 앱"),
+                new Item("skill", "Java, Spring"))));
+
+        ResumeUploadResponse saved = uploadFull(me, "백엔드");
+
+        assertThat(saved.itemsCount()).isEqualTo(3);
+        assertThat(saved.parseStatus()).isEqualTo("ok");
+        assertThat(saved.parseReason()).isNull();
+        ResumeDetailResponse detail = resumeService.detail(me, saved.id());
+        assertThat(detail.id()).isEqualTo(saved.id());
+        assertThat(detail.title()).isEqualTo("백엔드");
+        assertThat(detail.fileUrl()).isEqualTo(saved.fileUrl());
+        assertThat(detail.isPrimary()).isTrue();
+        assertThat(detail.items()).extracting(ResumeItemResponse::type).containsExactly("career", "project", "skill");
+        assertThat(detail.items()).extracting(ResumeItemResponse::content)
+                .containsExactly("새빛소프트 플랫폼팀 2021.07 ~ 2025.09", "독서 기록 앱", "Java, Spring");
+        assertThat(detail.items()).extracting(ResumeItemResponse::id).isSorted();
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM resume_items WHERE resume_id = ? AND embedding IS NULL",
+                Long.class, saved.id())).isEqualTo(3);   // 좌표는 4단계(임베딩)에서
+    }
+
+    @Test
+    void 줄_나누기가_실패해도_업로드는_되고_줄은_0개() {
+        given(resumeParser.parse(any())).willReturn(ResumeParseResult.failed("ai_unavailable"));
+
+        ResumeUploadResponse saved = uploadFull(me, "AI 꺼짐");
+
+        assertThat(saved.itemsCount()).isZero();
+        assertThat(saved.parseStatus()).isEqualTo("failed");
+        assertThat(saved.parseReason()).isEqualTo("ai_unavailable");
+        assertThat(fileStore.open(saved.id())).isPresent();
+        assertThat(resumeService.detail(me, saved.id()).items()).isEmpty();
+    }
+
+    @Test
+    void 없는_회원이면_AI_서버를_부르지_않는다() {
+        Long ghost = createUser("ghost2");
+        jdbc.update("DELETE FROM users WHERE id = ?", ghost);
+        willAnswer(invocation -> {
+            throw new AssertionError("AI 서버를 부르면 안 됨");
+        }).given(resumeParser).parse(any());
+
+        assertThatThrownBy(() -> upload(ghost, "x")).isInstanceOf(BusinessException.class);
+    }
+
+    @Test
+    void AI_서버를_기다리는_동안에는_트랜잭션이_없다() {
+        boolean[] inTransaction = new boolean[1];
+        willAnswer(invocation -> {
+            inTransaction[0] = org.springframework.transaction.support.TransactionSynchronizationManager
+                    .isActualTransactionActive();
+            return ResumeParseResult.failed("no_text");
+        }).given(resumeParser).parse(any());
+
+        upload(me, "트랜잭션 밖");
+
+        assertThat(inTransaction[0]).isFalse();
+    }
+
+    @Test
+    void 줄을_저장하다_실패하면_이력서와_파일도_남지_않는다() {
+        // DB CHECK 에 걸리는 종류 → 트랜잭션 롤백
+        given(resumeParser.parse(any())).willReturn(ResumeParseResult.ok(List.of(new Item("intro", "자기소개"))));
+
+        assertThatThrownBy(() -> upload(me, "롤백")).isInstanceOf(RuntimeException.class);
+
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM resumes WHERE user_id = ?", Long.class, me)).isZero();
+        assertThat(primaryOf(me)).isNull();
+    }
+
+    @Test
+    void 상세는_본인만_보고_없으면_404() {
+        ResumeSummaryResponse resume = upload(me, "내 이력서");
+
+        assertThatThrownBy(() -> resumeService.detail(other, resume.id()))
+                .isInstanceOfSatisfying(BusinessException.class,
+                        e -> assertThat(e.getErrorCode()).isEqualTo(ErrorCode.FORBIDDEN));
+        assertThatThrownBy(() -> resumeService.detail(me, Long.MAX_VALUE))
+                .isInstanceOfSatisfying(BusinessException.class,
+                        e -> assertThat(e.getErrorCode()).isEqualTo(ErrorCode.NOT_FOUND));
+    }
+
+    @Test
+    void 상세의_줄은_수정본이면_수정본_줄() {
+        given(resumeParser.parse(any())).willReturn(ResumeParseResult.ok(List.of(new Item("skill", "Java"))));
+        ResumeSummaryResponse original = upload(me, "원본");
+        Long revisionId = resumeService.revise(me, original.id(), new com.careerfit.resume.dto.ResumeRevisionRequest(
+                null, List.of(new com.careerfit.resume.dto.ResumeItemInput("skill", "Java, Kotlin")))).id();
+
+        assertThat(resumeService.detail(me, original.id()).items()).extracting(ResumeItemResponse::content)
+                .containsExactly("Java");
+        assertThat(resumeService.detail(me, revisionId).items()).extracting(ResumeItemResponse::content)
+                .containsExactly("Java, Kotlin");
+        assertThat(resumeService.detail(me, revisionId).fileUrl()).isNull();
+    }
+
     private ResumeSummaryResponse upload(Long userId, String title) {
+        ResumeUploadResponse r = uploadFull(userId, title);
+        return new ResumeSummaryResponse(r.id(), r.title(), r.fileUrl(), r.isPrimary(), r.itemsCount(), r.createdAt());
+    }
+
+    private ResumeUploadResponse uploadFull(Long userId, String title) {
         MockMultipartFile file = new MockMultipartFile("file", "resume.pdf", "application/pdf", PdfUploadTest.PDF);
         return resumeService.upload(userId, PdfUpload.of(file, title));
     }
