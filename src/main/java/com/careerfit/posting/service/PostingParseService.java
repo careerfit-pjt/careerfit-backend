@@ -10,13 +10,17 @@ import com.careerfit.posting.dto.ParseMode;
 import com.careerfit.posting.dto.ParseSummary;
 import com.careerfit.posting.dto.ParseTarget;
 import com.careerfit.posting.repository.PostingParseRepository;
+import com.careerfit.recommend.dto.EmbeddingNeededEvent;
+import com.careerfit.recommend.dto.EmbeddingScope;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 
 /**
  * 공고 다시 정리 (3-03): AI 서버로 부문 · 요건을 나누고(3-01 · 3-02) 결과를 DB 에 저장한다.
  * - AI 서버 호출은 트랜잭션 밖에서 한다 (응답 기다리는 동안 DB 연결을 잡지 않으려고)
+ * - 정리가 끝나면 새로 생긴 부문 · 요건의 좌표를 채우라고 알린다 (4-02)
  * - 한 공고가 실패해도 나머지는 계속 정리하고, 실패한 공고는 pending 그대로 둬서 다음에 다시 한다
  */
 @Slf4j
@@ -27,6 +31,7 @@ public class PostingParseService {
     private final PostingParseRepository parseRepository;
     private final PostingParseSaveService saveService;
     private final AiPostingClient aiPostingClient;
+    private final ApplicationEventPublisher events;
 
     /** 여러 공고 정리. 데이터 적재(import-data) 뒤 PostingParseRunner 로 부른다 */
     public ParseSummary parse(ParseMode mode) {
@@ -52,6 +57,7 @@ public class PostingParseService {
 
         ParseSummary summary = new ParseSummary(ruleOk, failed, skipped, errors);
         log.info("공고 다시 정리 끝: {}", summary);
+        events.publishEvent(new EmbeddingNeededEvent(EmbeddingScope.POSTING));
         return summary;
     }
 
@@ -59,7 +65,9 @@ public class PostingParseService {
     public String reparse(Long postingId) {
         ParseTarget target = parseRepository.findTarget(postingId)
                 .orElseThrow(() -> new BusinessException(ErrorCode.JOB_POSTING_NOT_FOUND));
-        return parseOne(target);
+        String status = parseOne(target);
+        events.publishEvent(new EmbeddingNeededEvent(EmbeddingScope.POSTING));
+        return status;
     }
 
     private String parseOne(ParseTarget target) {

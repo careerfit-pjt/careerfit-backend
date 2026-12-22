@@ -5,10 +5,11 @@ import java.io.InputStream;
 import java.io.UncheckedIOException;
 import java.util.Collection;
 import java.util.EnumMap;
-import java.util.HashSet;
+import java.util.HashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 
 import org.springframework.core.io.ClassPathResource;
@@ -27,14 +28,15 @@ public class CodeTable {
     };
 
     private final Map<CodeType, List<CodeItem>> items = new EnumMap<>(CodeType.class);
-    private final Map<CodeType, Set<String>> codes = new EnumMap<>(CodeType.class);
+    private final Map<CodeType, Map<String, String>> names = new EnumMap<>(CodeType.class);
 
     public CodeTable(JsonMapper jsonMapper) {
         for (CodeType type : CodeType.values()) {
             List<CodeItem> loaded = List.copyOf(read(jsonMapper, type));
-            Set<String> loadedCodes = new HashSet<>();
+            Map<String, String> loadedNames = new HashMap<>();
             for (CodeItem item : loaded) {
-                if (item.code() == null || item.name() == null || !loadedCodes.add(item.code())) {
+                if (item.code() == null || item.name() == null
+                        || loadedNames.putIfAbsent(item.code(), item.name()) != null) {
                     throw new IllegalStateException(type.fileName() + " 에 비었거나 겹치는 코드가 있어요: " + item);
                 }
             }
@@ -42,7 +44,7 @@ public class CodeTable {
                 throw new IllegalStateException(type.fileName() + " 이 비어 있어요.");
             }
             items.put(type, loaded);
-            codes.put(type, Set.copyOf(loadedCodes));
+            names.put(type, Map.copyOf(loadedNames));
         }
     }
 
@@ -52,7 +54,7 @@ public class CodeTable {
     }
 
     public boolean contains(CodeType type, String code) {
-        return codes.get(type).contains(code);
+        return names.get(type).containsKey(code);
     }
 
     /** 코드표에 없는 값만 (보낸 순서대로, 중복 없이) */
@@ -64,6 +66,11 @@ public class CodeTable {
             }
         }
         return List.copyOf(unknown);
+    }
+
+    /** 코드 → 이름 (보낸 순서대로). 코드표에서 없어진 코드는 뺀다 */
+    public List<String> names(CodeType type, Collection<String> values) {
+        return values.stream().map(names.get(type)::get).filter(Objects::nonNull).toList();
     }
 
     private static List<CodeItem> read(JsonMapper jsonMapper, CodeType type) {
