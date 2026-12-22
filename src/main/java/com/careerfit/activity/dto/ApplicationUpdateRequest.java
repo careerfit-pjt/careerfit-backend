@@ -30,7 +30,8 @@ public class ApplicationUpdateRequest {
     @Getter(lombok.AccessLevel.NONE)
     private boolean nextEventAtSent;
 
-    /** JSON 에 next_event_at 이 있을 때만 불린다 (값이 null 이어도) */
+    /** JSON 에 next_event_at 이 있을 때만 불린다 (값이 null 이어도). 빈 글자 · 숫자는 400 */
+    @JsonDeserialize(using = StrictOffsetDateTimeDeserializer.class)
     public void setNextEventAt(OffsetDateTime nextEventAt) {
         this.nextEventAt = nextEventAt;
         this.nextEventAtSent = true;

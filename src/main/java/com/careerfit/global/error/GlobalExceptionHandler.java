@@ -6,6 +6,7 @@ import java.util.Map;
 
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.ResponseEntity;
+import org.springframework.orm.ObjectOptimisticLockingFailureException;
 import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.web.HttpMediaTypeNotSupportedException;
 import org.springframework.web.HttpRequestMethodNotSupportedException;
@@ -75,6 +76,16 @@ public class GlobalExceptionHandler {
         Map<String, Object> details = Map.of("file", "파일 업로드 요청을 확인해 주세요.");
         ErrorCode code = ErrorCode.VALIDATION_ERROR;
         return ResponseEntity.status(code.getStatus()).body(ErrorResponse.of(code, details));
+    }
+
+    /**
+     * 수정하던 줄이 그사이 다른 요청에서 지워짐 → 404 (예: 지원 기록을 지우는 중에 단계 변경이 옴).
+     * @Version 을 쓰는 엔티티가 없어서 이 예외는 "UPDATE 할 줄이 없어졌다"는 뜻뿐이다.
+     */
+    @ExceptionHandler(ObjectOptimisticLockingFailureException.class)
+    public ResponseEntity<ErrorResponse> handleRowGone(ObjectOptimisticLockingFailureException e) {
+        ErrorCode code = ErrorCode.NOT_FOUND;
+        return ResponseEntity.status(code.getStatus()).body(ErrorResponse.of(code, null));
     }
 
     /** 없는 주소 → 404 */

@@ -18,7 +18,7 @@ import lombok.NoArgsConstructor;
 import org.hibernate.annotations.DynamicUpdate;
 
 /**
- * 지원 기록 (5-03). 회원 · 공고마다 1줄.
+ * 지원 기록 (5-03). 회원 · 공고마다 1줄. 추가는 ApplicationJdbcRepository(ON CONFLICT)로 한다.
  * DynamicUpdate: 바뀐 칸만 저장한다. 단계와 일정을 동시에 따로 고쳐도 서로 덮어쓰지 않게.
  */
 @Entity
@@ -49,14 +49,6 @@ public class Application {
 
     /** 다음 일정 (면접 · 시험 등). 없으면 null */
     private Instant nextEventAt;
-
-    public Application(Long userId, JobPosting jobPosting, String stage, Instant nextEventAt, Instant now) {
-        this.userId = userId;
-        this.jobPosting = jobPosting;
-        this.stage = stage;
-        this.nextEventAt = nextEventAt;
-        this.stageUpdatedAt = now;
-    }
 
     /** 단계가 실제로 바뀔 때만 시각을 새로 적는다. 같은 단계를 다시 보내면 그대로 */
     public void changeStage(String newStage, Instant now) {

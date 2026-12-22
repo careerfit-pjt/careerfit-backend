@@ -7,6 +7,7 @@ import java.util.Optional;
 import com.careerfit.activity.entity.Application;
 import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 
 public interface ApplicationRepository extends JpaRepository<Application, Long> {
@@ -26,4 +27,9 @@ public interface ApplicationRepository extends JpaRepository<Application, Long> 
             ORDER BY a.nextEventAt, a.id
             """)
     List<Application> findCalendar(Long userId, Instant from, Instant to);
+
+    /** 내 것이면 지운다. 지운 줄 수 (0 이면 없거나 남의 것) */
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Query("DELETE FROM Application a WHERE a.id = :id AND a.userId = :userId")
+    int deleteOwned(Long id, Long userId);
 }
