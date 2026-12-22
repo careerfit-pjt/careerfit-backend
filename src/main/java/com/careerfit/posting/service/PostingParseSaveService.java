@@ -5,6 +5,7 @@ import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 
 import com.careerfit.global.aiclient.dto.RequirementSplitResult;
@@ -28,14 +29,17 @@ public class PostingParseSaveService {
 
     /**
      * parse_status 기록 → 부문 · 요건 upsert → 이번에 안 나온 것 숨기기.
-     * 정리하는 사이 본문이 바뀌었으면 아무것도 안 하고 false (pending 이라 다음에 새 본문으로 다시 정리됨)
+     * 정리하는 사이 본문이 바뀌었으면 아무것도 안 하고 empty (pending 이라 다음에 새 본문으로 다시 정리됨)
+     *
+     * @return 이번에 처음 생긴 부문 번호. 숨겼다가 다시 나온 부문은 새 부문이 아니다
      */
     @Transactional
-    public boolean save(ParseTarget target, RequirementSplitResult result) {
+    public Optional<List<Long>> save(ParseTarget target, RequirementSplitResult result) {
         if (!parseRepository.updateParseStatus(target.id(), target.rawContent(), result.parseStatus())) {
-            return false;
+            return Optional.empty();
         }
 
+        List<Long> before = parseRepository.findPositionIds(target.id());
         Set<Long> keptPositionIds = new LinkedHashSet<>();
         for (PositionResult position : mergeSameName(result.positions())) {
             Long positionId = parseRepository.upsertPosition(
@@ -50,7 +54,8 @@ public class PostingParseSaveService {
             parseRepository.deactivateRequirementsExcept(positionId, keptRequirementIds);
         }
         parseRepository.deactivatePositionsExcept(target.id(), keptPositionIds);
-        return true;
+        keptPositionIds.removeAll(before);
+        return Optional.of(List.copyOf(keptPositionIds));
     }
 
     /**

@@ -21,8 +21,12 @@ import org.springframework.stereotype.Repository;
 @RequiredArgsConstructor
 public class PostingParseRepository {
 
+    private static final String SELECT_TARGET =
+            "SELECT id, title, raw_content, region, parse_status = 'pending' AS pending FROM job_postings WHERE ";
+
     private static final RowMapper<ParseTarget> TARGET_MAPPER = (rs, rowNum) -> new ParseTarget(
-            rs.getLong("id"), rs.getString("title"), rs.getString("raw_content"), rs.getString("region"));
+            rs.getLong("id"), rs.getString("title"), rs.getString("raw_content"), rs.getString("region"),
+            rs.getBoolean("pending"));
 
     private final NamedParameterJdbcTemplate jdbc;
 
@@ -32,12 +36,12 @@ public class PostingParseRepository {
             case PENDING -> "parse_status = 'pending'";
             case ALL -> "parse_status IN ('pending', 'rule_ok', 'failed')";
         };
-        String sql = "SELECT id, title, raw_content, region FROM job_postings WHERE " + where + " ORDER BY id";
+        String sql = SELECT_TARGET + where + " ORDER BY id";
         return jdbc.query(sql, TARGET_MAPPER);
     }
 
     public Optional<ParseTarget> findTarget(Long postingId) {
-        String sql = "SELECT id, title, raw_content, region FROM job_postings WHERE id = :id";
+        String sql = SELECT_TARGET + "id = :id";
         return jdbc.query(sql, new MapSqlParameterSource("id", postingId), TARGET_MAPPER).stream().findFirst();
     }
 
@@ -55,6 +59,12 @@ public class PostingParseRepository {
                 .addValue("raw", parsedRawContent)
                 .addValue("status", parseStatus);
         return jdbc.update(sql, params) == 1;
+    }
+
+    /** 이 공고에 지금까지 저장된 부문 번호 (숨긴 부문 포함) */
+    public List<Long> findPositionIds(Long postingId) {
+        return jdbc.queryForList("SELECT id FROM positions WHERE job_posting_id = :postingId",
+                new MapSqlParameterSource("postingId", postingId), Long.class);
     }
 
     /** 부문 저장. (공고, 이름)이 같으면 같은 줄을 고치고 다시 보이게 → 부문 번호 유지 */

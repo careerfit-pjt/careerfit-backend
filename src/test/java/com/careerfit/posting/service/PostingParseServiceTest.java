@@ -17,12 +17,15 @@ import com.careerfit.global.aiclient.dto.RequirementSplitResult.RequirementResul
 import com.careerfit.global.error.BusinessException;
 import com.careerfit.global.error.ErrorCode;
 import com.careerfit.posting.dto.ParseMode;
+import com.careerfit.recommend.dto.NewPositionsEvent;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.test.context.event.ApplicationEvents;
+import org.springframework.test.context.event.RecordApplicationEvents;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
@@ -31,6 +34,7 @@ import org.springframework.transaction.annotation.Transactional;
  */
 @SpringBootTest
 @Transactional
+@RecordApplicationEvents
 class PostingParseServiceTest {
 
     static final String BODY = "가짜 본문 v1";
@@ -40,6 +44,9 @@ class PostingParseServiceTest {
 
     @Autowired
     JdbcTemplate jdbc;
+
+    @Autowired
+    ApplicationEvents events;
 
     @MockitoBean
     AiPostingClient aiClient;
@@ -215,6 +222,37 @@ class PostingParseServiceTest {
     }
 
     @Test
+    void 처음_생긴_부문만_새_부문으로_알린다() {
+        aiReturns(BODY, ok(position("백엔드", null, req("required", "Java 3년")), position("데이터", null)));
+        parseService.reparse(postingId);
+        assertThat(newPositionIds()).containsExactly(positionId("백엔드"), positionId("데이터"));
+
+        // 본문이 바뀌어 데이터가 사라지고 프론트엔드가 생김
+        changeBody("가짜 본문 v2");
+        aiReturns("가짜 본문 v2", ok(position("백엔드", null), position("프론트엔드", null)));
+        parseService.parse(ParseMode.PENDING);
+        assertThat(newPositionIds()).containsExactly(positionId("프론트엔드"));
+
+        // 숨겼던 데이터가 다시 나와도 새 부문이 아니다
+        changeBody(BODY);
+        parseService.reparse(postingId);
+        assertThat(newPositionIds()).isEmpty();
+    }
+
+    @Test
+    void 정리_규칙만_바꿔서_다시_돌리면_부문_이름이_달라져도_새_부문이_아니다() {
+        aiReturns(BODY, ok(position("백엔드", null)));
+        parseService.reparse(postingId);
+        newPositionIds();
+
+        aiReturns(BODY, ok(position("백엔드 개발", null)));
+        parseService.reparse(postingId);
+
+        assertThat(activePositions()).containsExactly("백엔드 개발");
+        assertThat(newPositionIds()).isEmpty();
+    }
+
+    @Test
     void 없는_공고는_JOB_POSTING_NOT_FOUND() {
         assertThatThrownBy(() -> parseService.reparse(-1L))
                 .isInstanceOf(BusinessException.class)
@@ -223,6 +261,17 @@ class PostingParseServiceTest {
     }
 
     // ───────── 도우미 ─────────
+
+    /** 지난번에 부른 뒤로 새 부문이라고 알린 번호 */
+    private List<Long> newPositionIds() {
+        List<Long> ids = events.stream(NewPositionsEvent.class).flatMap(e -> e.positionIds().stream()).toList();
+        events.clear();
+        return ids;
+    }
+
+    private void changeBody(String body) {
+        jdbc.update("UPDATE job_postings SET raw_content = ?, parse_status = 'pending' WHERE id = ?", body, postingId);
+    }
 
     private Long insertPosting(Long companyId, String externalId, String title, String body) {
         return jdbc.queryForObject("""
