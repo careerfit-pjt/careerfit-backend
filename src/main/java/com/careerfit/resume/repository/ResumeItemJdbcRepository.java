@@ -12,7 +12,7 @@ import org.springframework.stereotype.Repository;
 /**
  * resume_items 에 줄을 한 번에 넣는다 (3-05 이력서 수정).
  * resume_items 엔티티는 3-04(효은님, 줄 나누기)에서 만들므로, 겹치지 않게 여기서는 SQL 로만 넣는다.
- * embedding 은 비워 두고 4단계(임베딩)에서 채운다.
+ * embedding 은 비워 두면 커밋된 뒤 뒤에서 채운다 (4-02).
  */
 @Repository
 @RequiredArgsConstructor

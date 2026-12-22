@@ -13,6 +13,7 @@ import com.careerfit.activity.dto.ApplicationCreateRequest;
 import com.careerfit.activity.dto.ApplicationResponse;
 import com.careerfit.activity.dto.ApplicationUpdateRequest;
 import com.careerfit.activity.entity.Application;
+import com.careerfit.activity.repository.ApplicationJdbcRepository;
 import com.careerfit.activity.repository.ApplicationRepository;
 import com.careerfit.global.auth.OwnerCheck;
 import com.careerfit.global.error.BusinessException;
@@ -21,8 +22,6 @@ import com.careerfit.member.repository.UserRepository;
 import com.careerfit.posting.entity.JobPosting;
 import com.careerfit.posting.repository.JobPostingRepository;
 import lombok.RequiredArgsConstructor;
-import org.hibernate.exception.ConstraintViolationException;
-import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -39,6 +38,7 @@ public class ApplicationService {
     private static final LocalDate MAX_DATE = LocalDate.of(2100, 12, 31);
 
     private final ApplicationRepository applications;
+    private final ApplicationJdbcRepository applicationInserts;
     private final JobPostingRepository jobPostings;
     private final UserRepository users;
     private final Clock clock;
@@ -53,25 +53,20 @@ public class ApplicationService {
         Instant nextEventAt = toEventInstant(request.nextEventAt());
         JobPosting posting = jobPostings.findById(request.jobPostingId())
                 .orElseThrow(() -> new BusinessException(ErrorCode.JOB_POSTING_NOT_FOUND));
-        applications.findByUserIdAndJobPostingId(userId, posting.getId())
-                .ifPresent(existing -> {
-                    throw new BusinessException(ErrorCode.APPLICATION_EXISTS, Map.of("existing_id", existing.getId()));
-                });
 
         String stage = request.stage() == null ? DEFAULT_STAGE : request.stage();
         Instant now = now();
-        Application application = new Application(userId, posting, stage, nextEventAt, now);
+        // 이미 있으면 넣지 않는다. 동시에 여러 번 와도 한 줄만 남고, 나머지는 기존 번호와 함께 409
+        Long id = applicationInserts.insertIfAbsent(userId, posting.getId(), stage, nextEventAt, now)
+                .orElseThrow(() -> exists(userId, posting.getId()));
+        return ApplicationResponse.of(applications.findById(id).orElseThrow(), now);
+    }
 
-        // 동시에 두 번 추가하면 둘 다 위의 중복 확인을 지나칠 수 있음 → DB UNIQUE 에러를 409 로
-        try {
-            return ApplicationResponse.of(applications.saveAndFlush(application), now);
-        } catch (DataIntegrityViolationException e) {
-            if (e.getCause() instanceof ConstraintViolationException violation
-                    && "uq_applications_user_posting".equals(violation.getConstraintName())) {
-                throw new BusinessException(ErrorCode.APPLICATION_EXISTS);
-            }
-            throw e;
-        }
+    /** 기존 줄이 그사이 지워졌으면(아주 드묾) 번호 없이 409 */
+    private BusinessException exists(Long userId, Long jobPostingId) {
+        return applications.findByUserIdAndJobPostingId(userId, jobPostingId)
+                .map(existing -> new BusinessException(ErrorCode.APPLICATION_EXISTS, Map.of("existing_id", existing.getId())))
+                .orElseGet(() -> new BusinessException(ErrorCode.APPLICATION_EXISTS));
     }
 
     /**
@@ -115,7 +110,11 @@ public class ApplicationService {
     /** DELETE /applications/{id} */
     @Transactional
     public void delete(Long userId, Long id) {
-        applications.delete(findOwned(userId, id));
+        // 읽고 나서 지우면 두 번 동시에 지울 때 500 이 나서, 조건을 건 DELETE 한 번으로 지운다
+        if (applications.deleteOwned(id, userId) == 0) {
+            findOwned(userId, id);   // 없으면 404, 남의 거면 403
+            throw new BusinessException(ErrorCode.NOT_FOUND);
+        }
     }
 
     /** 없으면 404, 남의 거면 403 */

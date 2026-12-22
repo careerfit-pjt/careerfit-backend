@@ -49,4 +49,9 @@ class CodeTableTest {
         assertThat(codeTable.list(CodeType.EDUCATION)).extracting(CodeItem::code)
                 .containsExactlyElementsOf(Arrays.stream(EducationLevel.values()).map(EducationLevel::code).toList());
     }
+
+    @Test
+    void 코드를_이름으로_바꾸고_없는_코드는_뺀다() {
+        assertThat(codeTable.names(CodeType.JOB, List.of("84", "없는코드", "87"))).containsExactly("백엔드/서버개발", "웹개발");
+    }
 }
