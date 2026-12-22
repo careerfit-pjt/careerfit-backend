@@ -10,6 +10,7 @@ import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.web.HttpMediaTypeNotSupportedException;
 import org.springframework.web.HttpRequestMethodNotSupportedException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
+import org.springframework.web.bind.MissingPathVariableException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
@@ -58,6 +59,20 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(MethodArgumentTypeMismatchException.class)
     public ResponseEntity<ErrorResponse> handleTypeMismatch(MethodArgumentTypeMismatchException e) {
         Map<String, Object> details = Map.of(e.getName(), "입력값의 형식을 확인해 주세요.");
+        ErrorCode code = ErrorCode.VALIDATION_ERROR;
+        return ResponseEntity.status(code.getStatus()).body(ErrorResponse.of(code, details));
+    }
+
+    /**
+     * /job-postings/%20 처럼 번호 자리가 공백이라 값이 비어 버림 → 400, details에 그 칸 이름.
+     * 주소 설정이 틀려서 나는 경우(값을 바꾸기 전부터 없음)는 서버 잘못이라 그대로 500 으로 둔다.
+     */
+    @ExceptionHandler(MissingPathVariableException.class)
+    public ResponseEntity<ErrorResponse> handleBlankPath(MissingPathVariableException e) {
+        if (!e.isMissingAfterConversion()) {
+            return handleUnexpected(e);
+        }
+        Map<String, Object> details = Map.of(e.getVariableName(), "입력값의 형식을 확인해 주세요.");
         ErrorCode code = ErrorCode.VALIDATION_ERROR;
         return ResponseEntity.status(code.getStatus()).body(ErrorResponse.of(code, details));
     }
