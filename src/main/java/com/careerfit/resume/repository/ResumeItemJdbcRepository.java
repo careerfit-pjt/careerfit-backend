@@ -13,7 +13,7 @@ import org.springframework.stereotype.Repository;
 /**
  * resume_items 에 줄을 한 번에 넣고 (3-05 이력서 수정, 3-04 업로드 후 줄 나누기), 이력서의 줄을 읽는다 (3-04 상세).
  * 줄은 이력서 없이 따로 다루지 않으므로 엔티티 없이 SQL 로만 쓴다.
- * embedding 은 비워 두고 4단계(임베딩)에서 채운다.
+ * embedding 은 비워 두면 커밋된 뒤 뒤에서 채운다 (4-02).
  */
 @Repository
 @RequiredArgsConstructor

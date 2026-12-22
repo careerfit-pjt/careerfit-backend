@@ -28,6 +28,10 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.test.context.event.ApplicationEvents;
+import org.springframework.test.context.event.RecordApplicationEvents;
+import com.careerfit.recommend.dto.EmbeddingNeededEvent;
+import com.careerfit.recommend.dto.EmbeddingScope;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /**
@@ -36,7 +40,11 @@ import org.springframework.transaction.support.TransactionTemplate;
  * 끝나면 만든 회원을 지운다 (resumes · resume_items 는 cascade 로 같이 지워짐).
  */
 @SpringBootTest
+@RecordApplicationEvents
 class ResumeServiceTest {
+
+    @Autowired
+    ApplicationEvents applicationEvents;
 
     @Autowired
     ResumeService resumeService;
@@ -378,6 +386,16 @@ class ResumeServiceTest {
         assertThat(detail.items()).extracting(ResumeItemResponse::id).isSorted();
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM resume_items WHERE resume_id = ? AND embedding IS NULL",
                 Long.class, saved.id())).isEqualTo(3);   // 좌표는 4단계(임베딩)에서
+    }
+
+    @Test
+    void 업로드하면_이력서_좌표_채우기를_알린다() {
+        given(resumeParser.parse(any())).willReturn(ResumeParseResult.ok(List.of(new Item("skill", "Java"))));
+
+        upload(me, "좌표");
+
+        assertThat(applicationEvents.stream(EmbeddingNeededEvent.class))
+                .containsExactly(new EmbeddingNeededEvent(EmbeddingScope.RESUME));
     }
 
     @Test
