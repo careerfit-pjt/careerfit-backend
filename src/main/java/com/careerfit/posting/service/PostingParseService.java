@@ -1,0 +1,73 @@
+package com.careerfit.posting.service;
+
+import java.util.List;
+
+import com.careerfit.global.aiclient.AiPostingClient;
+import com.careerfit.global.aiclient.dto.RequirementSplitResult;
+import com.careerfit.global.error.BusinessException;
+import com.careerfit.global.error.ErrorCode;
+import com.careerfit.posting.dto.ParseMode;
+import com.careerfit.posting.dto.ParseSummary;
+import com.careerfit.posting.dto.ParseTarget;
+import com.careerfit.posting.repository.PostingParseRepository;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.stereotype.Service;
+
+/**
+ * 공고 다시 정리 (3-03): AI 서버로 부문 · 요건을 나누고(3-01 · 3-02) 결과를 DB 에 저장한다.
+ * - AI 서버 호출은 트랜잭션 밖에서 한다 (응답 기다리는 동안 DB 연결을 잡지 않으려고)
+ * - 한 공고가 실패해도 나머지는 계속 정리하고, 실패한 공고는 pending 그대로 둬서 다음에 다시 한다
+ */
+@Slf4j
+@Service
+@RequiredArgsConstructor
+public class PostingParseService {
+
+    private final PostingParseRepository parseRepository;
+    private final PostingParseSaveService saveService;
+    private final AiPostingClient aiPostingClient;
+
+    /** 여러 공고 정리. 데이터 적재(import-data) 뒤 PostingParseRunner 로 부른다 */
+    public ParseSummary parse(ParseMode mode) {
+        List<ParseTarget> targets = parseRepository.findTargets(mode);
+        log.info("공고 다시 정리 시작: mode={}, 대상 {}건", mode, targets.size());
+
+        int ruleOk = 0, failed = 0, skipped = 0, errors = 0;
+        for (ParseTarget target : targets) {
+            try {
+                String status = parseOne(target);
+                if (status == null) {
+                    skipped++;
+                } else if ("failed".equals(status)) {
+                    failed++;
+                } else {
+                    ruleOk++;
+                }
+            } catch (RuntimeException e) {
+                errors++;
+                log.warn("공고 정리 실패, 다음에 다시: postingId={}, {}", target.id(), e.getMessage());
+            }
+        }
+
+        ParseSummary summary = new ParseSummary(ruleOk, failed, skipped, errors);
+        log.info("공고 다시 정리 끝: {}", summary);
+        return summary;
+    }
+
+    /** 공고 한 건 정리 (본문을 고친 뒤 바로 다시 정리할 때). 저장한 parse_status, 본문이 그사이 바뀌었으면 null */
+    public String reparse(Long postingId) {
+        ParseTarget target = parseRepository.findTarget(postingId)
+                .orElseThrow(() -> new BusinessException(ErrorCode.JOB_POSTING_NOT_FOUND));
+        return parseOne(target);
+    }
+
+    private String parseOne(ParseTarget target) {
+        RequirementSplitResult result = aiPostingClient.splitRequirements(target.title(), target.rawContent());
+        if (!saveService.save(target, result)) {
+            log.info("정리하는 사이 본문이 바뀌어 저장 안 함: postingId={}", target.id());
+            return null;
+        }
+        return result.parseStatus();
+    }
+}
