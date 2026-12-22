@@ -52,6 +52,14 @@ class PdfUploadTest {
     }
 
     @Test
+    void 이모지도_한_글자로_세서_100자까지_된다() {
+        String title = "😀".repeat(100);
+        assertThat(PdfUpload.of(pdf("a.pdf", PDF), title).title()).isEqualTo(title);
+        assertThatThrownBy(() -> PdfUpload.of(pdf("a.pdf", PDF), title + "😀"))
+                .isInstanceOf(BusinessException.class);
+    }
+
+    @Test
     void 보낸_제목이_100자를_넘으면_400() {
         assertThatThrownBy(() -> PdfUpload.of(pdf("a.pdf", PDF), "가".repeat(101)))
                 .isInstanceOfSatisfying(BusinessException.class, e -> {
