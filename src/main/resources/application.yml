@@ -47,3 +47,5 @@ careerfit:
     dir: ${IMPORT_DIR:./import-data}  # 기업 · 공고 데이터 폴더 (2-01). companies.json, postings.json
   posting-status:
     cron: "0 5 * * * *"   # 마감 처리 (2-03). 매시 5분, 서울 시각. "-" 면 끔
+  embedding:
+    cron: "0 */5 * * * *"   # 좌표가 빈 줄 다시 채우기 (4-02). 5분마다, "-" 면 끔 (저장 직후 채우기는 그대로)

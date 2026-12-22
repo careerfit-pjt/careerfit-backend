@@ -1,33 +1,44 @@
 package com.careerfit.resume.service;
 
+import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.UncheckedIOException;
 import java.nio.file.Path;
 import java.util.List;
 
+import com.careerfit.global.aiclient.ResumeParseResult;
+import com.careerfit.global.aiclient.ResumeParserClient;
 import com.careerfit.global.auth.OwnerCheck;
 import com.careerfit.global.error.BusinessException;
 import com.careerfit.global.error.ErrorCode;
 import com.careerfit.member.repository.UserRepository;
+import com.careerfit.recommend.dto.EmbeddingNeededEvent;
+import com.careerfit.recommend.dto.EmbeddingScope;
+import com.careerfit.resume.dto.ResumeDetailResponse;
+import com.careerfit.resume.dto.ResumeItemInput;
 import com.careerfit.resume.dto.ResumeRevisionRequest;
 import com.careerfit.resume.dto.ResumeRevisionResponse;
 import com.careerfit.resume.dto.ResumeSummaryResponse;
+import com.careerfit.resume.dto.ResumeUploadResponse;
 import com.careerfit.resume.entity.Resume;
 import com.careerfit.resume.repository.ResumeItemJdbcRepository;
 import com.careerfit.resume.repository.ResumeQueryRepository;
 import com.careerfit.resume.repository.ResumeRepository;
 import lombok.RequiredArgsConstructor;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
+import org.springframework.transaction.support.TransactionTemplate;
 
 /**
- * 이력서 업로드 · 목록 · 삭제 (2-08), 대표 이력서 (2-09), 이력서 수정 = 새 버전 (3-05).
+ * 이력서 업로드 · 목록 · 삭제 (2-08), 대표 이력서 (2-09), 이력서 수정 = 새 버전 (3-05), 줄 나누기 · 상세 (3-04).
  * DB 줄과 디스크 파일을 같이 다루므로, 트랜잭션 결과에 맞춰 파일을 정리한다.
- * - 업로드: 줄 저장 → 파일 저장 → file_url 기록. 트랜잭션이 실패하면 저장한 파일을 지움
+ * - 업로드: AI 서버로 줄 나누기 → (트랜잭션) 줄 저장 → 파일 저장 → file_url 기록 → 이력서 줄 저장.
+ *   트랜잭션이 실패하면 저장한 파일을 지움
  * - 삭제: 줄 삭제가 커밋된 뒤에 파일을 지움 (커밋 전에 지웠다가 롤백되면 파일만 사라지므로)
  */
 @Service
@@ -39,18 +50,39 @@ public class ResumeService {
     private final ResumeQueryRepository resumeQueries;
     private final ResumeItemJdbcRepository resumeItems;
     private final ResumeFileStore fileStore;
+    private final ResumeParserClient resumeParser;
+    private final TransactionTemplate tx;
+    private final ApplicationEventPublisher events;
 
-    @Transactional
-    public ResumeSummaryResponse upload(Long userId, PdfUpload upload) {
+    /**
+     * AI 서버 호출(최대 수십 초)은 DB 연결을 잡고 기다리지 않게 트랜잭션 밖에서 먼저 한다.
+     * 줄 나누기가 실패해도 (AI 서버 꺼짐, 스캔 PDF 등) 업로드는 성공하고 줄 0개 → 회원이 수정(3-05)으로 직접 넣음.
+     * 실패했는지와 이유는 응답의 parse_status, parse_reason 으로 알려 줌 (명세 ResumeSummary 에 추가한 칸).
+     */
+    public ResumeUploadResponse upload(Long userId, PdfUpload upload) {
         // 토큰은 맞는데 회원이 없음 (탈퇴 등) → /me 와 같이 401
         if (!users.existsById(userId)) {
             throw new BusinessException(ErrorCode.UNAUTHORIZED);
         }
-        Resume resume = resumes.saveAndFlush(new Resume(userId, upload.title()));
+        byte[] pdf;
+        try {
+            pdf = upload.file().getBytes();
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+        ResumeParseResult parsed = resumeParser.parse(pdf);
+        ResumeSummaryResponse saved = tx.execute(status -> save(userId, upload.title(), pdf, parsed));
+        return parsed.status() == ResumeParseResult.Status.OK
+                ? ResumeUploadResponse.of(saved, "ok", null)
+                : ResumeUploadResponse.of(saved, "failed", parsed.reason());
+    }
+
+    private ResumeSummaryResponse save(Long userId, String title, byte[] pdf, ResumeParseResult parsed) {
+        Resume resume = resumes.saveAndFlush(new Resume(userId, title));
         Long resumeId = resume.getId();
 
         afterRollback(() -> fileStore.delete(resumeId));
-        try (InputStream content = upload.file().getInputStream()) {
+        try (InputStream content = new ByteArrayInputStream(pdf)) {
             resume.attachFile(fileStore.save(resumeId, content));
         } catch (IOException e) {
             throw new UncheckedIOException(e);
@@ -60,7 +92,11 @@ public class ResumeService {
         // 대표가 없으면 (첫 이력서, 또는 대표를 지운 뒤) 이 이력서가 대표 (2-09)
         users.setPrimaryResumeIfEmpty(userId, resumeId);
 
-        // 3-04(PDF → 줄 나누기)는 여기서 이어서 실행할 예정
+        resumeItems.insertAll(resumeId, parsed.items().stream()
+                .map(item -> new ResumeItemInput(item.type(), item.content()))
+                .toList());
+        // 줄(과 이력서) 좌표는 커밋된 뒤 뒤에서 채움 (4-02). 줄이 0개여도 이력서 좌표는 필요해서 보냄
+        events.publishEvent(new EmbeddingNeededEvent(EmbeddingScope.RESUME));
         return resumeQueries.findOne(userId, resumeId).orElseThrow();
     }
 
@@ -122,12 +158,23 @@ public class ResumeService {
 
         Resume revision = resumes.saveAndFlush(new Resume(userId, title));
         resumeItems.insertAll(revision.getId(), request.items());
+        // 새 버전의 이력서 · 줄 좌표는 커밋된 뒤 채운다 (4-02)
+        events.publishEvent(new EmbeddingNeededEvent(EmbeddingScope.RESUME));
 
         Long primaryResumeId = users.findPrimaryResumeId(userId);
         boolean suggestPrimary = primaryResumeId == null || primaryResumeId.equals(resumeId);
 
         ResumeSummaryResponse summary = resumeQueries.findOne(userId, revision.getId()).orElseThrow();
         return ResumeRevisionResponse.of(summary, suggestPrimary);
+    }
+
+    /** 이력서 상세 + 줄 (3-04). 없으면 404, 남의 것이면 403 */
+    @Transactional(readOnly = true)
+    public ResumeDetailResponse detail(Long userId, Long resumeId) {
+        findOwned(userId, resumeId);
+        ResumeSummaryResponse summary = resumeQueries.findOne(userId, resumeId)
+                .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND));
+        return ResumeDetailResponse.of(summary, resumeItems.findAllByResume(resumeId));
     }
 
     /** 본인 이력서 PDF. 줄은 있는데 파일이 없으면 (직접 지운 경우 등) 404 */

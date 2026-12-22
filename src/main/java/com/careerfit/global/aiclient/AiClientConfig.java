@@ -23,6 +23,15 @@ public class AiClientConfig {
     }
 
     /**
+     * 좌표 계산 API (4-02). AI 서버가 뜬 뒤 첫 요청은 모델을 불러오느라 오래 걸려서 넉넉하게 기다린다.
+     * 화면 요청과 따로 뒤에서 부르므로 오래 기다려도 회원은 기다리지 않는다
+     */
+    @Bean
+    public RestClient aiEmbeddingRestClient(@Value("${careerfit.ai-server.url}") String baseUrl) {
+        return restClient(baseUrl, Duration.ofSeconds(120));
+    }
+
+    /**
      * LLM 을 부르는 API (6-02 요건별 판정 등). 보통 10~30초 걸리지만, AI 서버가 다시 부르면
      * 최대 183초(60초 × 3번 + 쉬는 시간 3초)까지 걸려서 그보다 길게 기다린다
      */

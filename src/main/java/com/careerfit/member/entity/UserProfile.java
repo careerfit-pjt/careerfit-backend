@@ -24,7 +24,7 @@ import org.hibernate.type.SqlTypes;
  * - user_id 는 users.id 와 같은 값 (자동 증가 아님)
  * - 알림 칸(alert_enabled · alert_min_score)은 처음엔 DB 기본값(true · 70)이 들어가고, 2-04 알림 설정에서 바꾼다.
  *   가입 폼 저장은 알림 칸을 건드리지 않는다 (@DynamicUpdate 로 바뀐 칸만 UPDATE).
- * - profile_embedding 은 AI 연동(5-01) 때 다룬다. 여기서는 매핑하지 않는다.
+ * - profile_embedding 은 여기서 매핑하지 않고 SQL 로 다룬다 (4-02 EmbeddingRepository).
  */
 @Entity
 @Table(name = "user_profiles")

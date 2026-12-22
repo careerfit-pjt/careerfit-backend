@@ -16,6 +16,7 @@ public record ApplicationCreateRequest(
         @JsonDeserialize(using = StrictStringDeserializer.class)
         String stage,
 
+        @JsonDeserialize(using = StrictOffsetDateTimeDeserializer.class)
         OffsetDateTime nextEventAt
 ) {
     static final String STAGES = "planned|document|test|interview|passed|failed";

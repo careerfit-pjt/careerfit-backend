@@ -100,7 +100,11 @@ public class CoverLetterService {
     /** DELETE /cover-letters/{id} 첨삭본 같은 행이라 같이 지워짐 */
     @Transactional
     public void delete(Long userId, Long id) {
-        coverLetters.delete(findOwned(userId, id));
+        // 읽고 나서 지우면 두 번 동시에 지울 때 500 이 나서, 조건을 건 DELETE 한 번으로 지운다
+        if (coverLetters.deleteOwned(id, userId) == 0) {
+            findOwned(userId, id);   // 없으면 404, 남의 거면 403
+            throw new BusinessException(ErrorCode.NOT_FOUND);
+        }
     }
 
     /** 없으면 404, 남의 거면 403 */

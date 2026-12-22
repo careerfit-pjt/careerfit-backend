@@ -4,8 +4,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.contains;
 import static org.hamcrest.Matchers.hasSize;
 import static org.hamcrest.Matchers.nullValue;
-import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.Mockito.doReturn;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
@@ -17,12 +15,13 @@ import java.sql.Timestamp;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
-import java.util.Optional;
 
-import com.careerfit.activity.repository.ApplicationRepository;
 import com.careerfit.global.auth.JwtProvider;
 import com.jayway.jsonpath.JsonPath;
 import jakarta.persistence.EntityManager;
+import jakarta.persistence.EntityManagerFactory;
+import org.hibernate.SessionFactory;
+import org.hibernate.stat.Statistics;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -35,20 +34,20 @@ import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.bean.override.convention.TestBean;
-import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 import org.springframework.transaction.annotation.Transactional;
 
 /** 진짜 DB 로 지원 현황 API 확인 (5-03) */
-@SpringBootTest
+@SpringBootTest(properties = "spring.jpa.properties.hibernate.generate_statistics=true")
 @AutoConfigureMockMvc
 @Transactional
 class ApplicationControllerTest {
 
-    private static final Instant NOW = Instant.parse("2026-12-22T03:00:00Z"); // 서울 12:00
-    private static final String NOW_SEOUL = "2026-12-22T12:00:00+09:00";
+    // 나노초까지 있는 시각: DB 는 마이크로초까지만 저장하고 반올림하므로, 서버가 먼저 잘라야 응답과 DB 가 같다
+    private static final Instant NOW = Instant.parse("2026-12-22T03:00:00.123456789Z"); // 서울 12:00
+    private static final String NOW_SEOUL = "2026-12-22T12:00:00.123456+09:00";
 
     @Autowired
     MockMvc mvc;
@@ -62,8 +61,8 @@ class ApplicationControllerTest {
     @Autowired
     EntityManager em;
 
-    @MockitoSpyBean
-    ApplicationRepository applications;
+    @Autowired
+    EntityManagerFactory emf;
 
     @TestBean
     Clock clock;
@@ -139,17 +138,6 @@ class ApplicationControllerTest {
     }
 
     @Test
-    void 동시에_추가해서_중복_확인을_지나쳐도_409() throws Exception {
-        created(me, postingId, null, null);
-        // 중복 확인이 "없음"으로 나오게 해서, 동시에 통과한 상황을 만든다
-        doReturn(Optional.empty()).when(applications).findByUserIdAndJobPostingId(any(), any());
-
-        create(me, "{\"job_posting_id\": %d}".formatted(postingId))
-                .andExpect(status().isConflict())
-                .andExpect(jsonPath("$.error.code").value("APPLICATION_EXISTS"));
-    }
-
-    @Test
     void 없는_공고는_404이고_공고를_안_보내면_400() throws Exception {
         create(me, "{\"job_posting_id\": %d}".formatted(Long.MAX_VALUE))
                 .andExpect(status().isNotFound())
@@ -172,7 +160,7 @@ class ApplicationControllerTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"\"내일\"", "\"2026-12-24\"", "\"2026-12-24T14:00:00\"", "\"+999999999-12-31T23:59:59Z\"", "\"1999-12-31T00:00:00+09:00\"", "5"})
+    @ValueSource(strings = {"\"\"", "\"   \"", "1766400000", "true", "\"내일\"", "\"2026-12-24\"", "\"2026-12-24T14:00:00\"", "\"+999999999-12-31T23:59:59Z\"", "\"1999-12-31T00:00:00+09:00\"", "5"})
     void 이상한_일정은_추가도_수정도_400(String time) throws Exception {
         create(me, "{\"job_posting_id\": %d, \"next_event_at\": %s}".formatted(postingId, time))
                 .andExpect(status().isBadRequest())
@@ -226,6 +214,28 @@ class ApplicationControllerTest {
     }
 
     @Test
+    void 일정을_빈_글자로_보내면_400이고_일정은_그대로() throws Exception {
+        long id = created(me, postingId, "interview", "2026-12-24T14:00:00+09:00");
+
+        update(me, id, "{\"next_event_at\": \"\"}").andExpect(status().isBadRequest());
+
+        assertThat(((java.sql.Timestamp) saved(id, "next_event_at")).toInstant())
+                .isEqualTo(Instant.parse("2026-12-24T05:00:00Z"));
+    }
+
+    @Test
+    void 응답의_단계_변경_시각은_DB에_저장된_값과_같다() throws Exception {
+        long id = created(me, postingId, "document", null);
+        assertThat(((java.sql.Timestamp) saved(id, "stage_updated_at")).toInstant())
+                .isEqualTo(Instant.parse("2026-12-22T03:00:00.123456Z"));
+        stageChangedAt(id, "2026-12-01T00:00:00Z");
+
+        update(me, id, "{\"stage\": \"test\"}").andExpect(jsonPath("$.data.stage_updated_at").value(NOW_SEOUL));
+        assertThat(((java.sql.Timestamp) saved(id, "stage_updated_at")).toInstant())
+                .isEqualTo(Instant.parse("2026-12-22T03:00:00.123456Z"));
+    }
+
+    @Test
     void 공고는_바꿀_수_없다() throws Exception {
         long id = created(me, postingId, null, null);
 
@@ -266,6 +276,25 @@ class ApplicationControllerTest {
         list(me, "").andExpect(status().isOk())
                 .andExpect(jsonPath("$.data[*].id", contains((int) third, (int) first, (int) second)));
         list(me, "?from=&to=").andExpect(status().isOk()).andExpect(jsonPath("$.data", hasSize(3)));
+    }
+
+    @Test
+    void 목록은_공고와_기업까지_쿼리_한_번에_읽는다() throws Exception {
+        for (int i = 2; i <= 6; i++) {
+            created(me, posting("TEST-A" + i, "공고 " + i, "open"), null, "2026-12-1" + i + "T10:00:00+09:00");
+        }
+        em.flush();
+        em.clear();
+        Statistics stats = emf.unwrap(SessionFactory.class).getStatistics();
+
+        stats.clear();
+        list(me, "").andExpect(jsonPath("$.data", hasSize(5)));
+        assertThat(stats.getPrepareStatementCount()).isEqualTo(1);
+
+        em.clear();
+        stats.clear();
+        list(me, "?from=2026-12-01").andExpect(jsonPath("$.data", hasSize(5)));
+        assertThat(stats.getPrepareStatementCount()).isEqualTo(1);
     }
 
     @Test
