@@ -52,7 +52,12 @@ public enum ErrorCode {
     POSITION_NOT_FOUND(HttpStatus.NOT_FOUND, "모집 부문을 찾을 수 없어요."),
     NO_REQUIREMENTS(HttpStatus.UNPROCESSABLE_CONTENT, "요건이 정리되지 않은 공고라 분석할 수 없어요."),
     NO_PRIMARY_RESUME(HttpStatus.UNPROCESSABLE_CONTENT, "대표 이력서를 먼저 정해 주세요."),
-    NO_RESUME_ITEMS(HttpStatus.UNPROCESSABLE_CONTENT, "대표 이력서에 정리된 내용이 없어요. 이력서 내용을 먼저 채워 주세요.");
+    NO_RESUME_ITEMS(HttpStatus.UNPROCESSABLE_CONTENT, "대표 이력서에 정리된 내용이 없어요. 이력서 내용을 먼저 채워 주세요."),
+
+    // 자소서 첨삭 (6-05)
+    NOT_LINKED_TO_POSTING(HttpStatus.UNPROCESSABLE_CONTENT, "공고에 연결된 자소서만 첨삭할 수 있어요."),
+    NO_POSITIONS(HttpStatus.UNPROCESSABLE_CONTENT, "모집 부문이 정리되지 않은 공고라 첨삭할 수 없어요."),
+    COVER_LETTER_CHANGED(HttpStatus.CONFLICT, "첨삭하는 동안 자소서가 바뀌었어요. 다시 시도해 주세요.");
 
     private final HttpStatus status;
     private final String message;

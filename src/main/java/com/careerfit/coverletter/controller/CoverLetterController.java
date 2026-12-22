@@ -1,9 +1,11 @@
 package com.careerfit.coverletter.controller;
 
 import com.careerfit.coverletter.dto.CoverLetterCreateRequest;
+import com.careerfit.coverletter.dto.CoverLetterFeedbackResponse;
 import com.careerfit.coverletter.dto.CoverLetterResponse;
 import com.careerfit.coverletter.dto.CoverLetterSummaryResponse;
 import com.careerfit.coverletter.dto.CoverLetterUpdateRequest;
+import com.careerfit.coverletter.service.CoverLetterFeedbackService;
 import com.careerfit.coverletter.service.CoverLetterService;
 import com.careerfit.global.auth.LoginUser;
 import com.careerfit.global.response.ApiResponse;
@@ -29,6 +31,7 @@ import java.util.List;
 public class CoverLetterController {
 
     private final CoverLetterService coverLetterService;
+    private final CoverLetterFeedbackService coverLetterFeedbackService;
 
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
@@ -54,6 +57,12 @@ public class CoverLetterController {
     public ApiResponse<CoverLetterResponse> update(@LoginUser Long userId, @PathVariable Long id,
                                                   @Valid @RequestBody CoverLetterUpdateRequest request) {
         return ApiResponse.of(coverLetterService.update(userId, id, request));
+    }
+
+    /** 첨삭 실행 (6-05). 본문 없음: 기준 부문은 서버가 고른다. 다시 부르면 덮어씀 */
+    @PostMapping("/{id}/feedback")
+    public ApiResponse<CoverLetterFeedbackResponse> feedback(@LoginUser Long userId, @PathVariable Long id) {
+        return ApiResponse.of(coverLetterFeedbackService.feedback(userId, id));
     }
 
     @DeleteMapping("/{id}")

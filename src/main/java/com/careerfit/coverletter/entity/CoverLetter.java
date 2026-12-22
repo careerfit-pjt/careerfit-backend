@@ -33,7 +33,7 @@ public class CoverLetter {
     @JoinColumn(name = "job_posting_id")
     private JobPosting jobPosting;
 
-    /** 첨삭때 서버가 채울거임. 부문 엔티티 아직 없음 */
+    /** 첨삭 기준 부문. 첨삭 때 서버가 고르고 FeedbackSourceRepository 가 저장한다 (6-05) */
     private Long positionId;
 
     @Column(nullable = false)
