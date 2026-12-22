@@ -6,11 +6,13 @@ import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.OptionalInt;
 import java.util.Set;
 
 import com.careerfit.recommend.dto.PositionScore;
 import com.careerfit.recommend.dto.ScoringResult;
 import com.careerfit.recommend.repository.NewPostingRecommendRepository;
+import com.careerfit.recommend.repository.RecommendationSaveRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -27,11 +29,12 @@ public class NewPostingRecommendService {
 
     private final ScoringService scoringService;
     private final NewPostingRecommendRepository repository;
+    private final RecommendationSaveRepository saveRepository;
     private final Clock clock;
 
     /**
      * @param targets 회원 번호 → 채점할 새 부문
-     * @return 이번에 채점하지 못해 나중에 다시 할 것 (좌표가 아직 안 채워짐 · AI 서버 꺼짐). 다 됐으면 비어 있다
+     * @return 이번에 채점하지 못해 나중에 다시 할 것 (좌표가 아직 안 채워짐 · AI 서버 꺼짐 · 그사이 대표 이력서가 바뀜). 다 됐으면 비어 있다
      */
     public Map<Long, List<Long>> recommend(Map<Long, List<Long>> targets) {
         Set<Long> allIds = new HashSet<>();
@@ -48,10 +51,13 @@ public class NewPostingRecommendService {
             }
             try {
                 ScoringResult result = scoringService.scorePositions(userId, positionIds);
-                saved += repository.save(userId, result.resumeId(),
-                        result.scores().stream().filter(PositionScore::isRecommended).toList());
                 Collection<Long> left = switch (result.status()) {
-                    case SCORED -> result.pendingPositionIds();
+                    case SCORED -> {
+                        OptionalInt count = saveRepository.saveNewPosting(userId, result.resumeId(),
+                                result.scores().stream().filter(PositionScore::isRecommended).toList());
+                        saved += count.orElse(0);
+                        yield count.isPresent() ? result.pendingPositionIds() : positionIds;
+                    }
                     case EMBEDDING_PENDING -> positionIds;
                     case NO_PROFILE -> List.of();   // 그사이 탈퇴한 회원
                 };

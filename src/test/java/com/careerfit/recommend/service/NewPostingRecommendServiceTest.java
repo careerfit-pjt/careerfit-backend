@@ -50,6 +50,8 @@ class NewPostingRecommendServiceTest {
         userId = insertUser();
         resumeId = jdbc.queryForObject("INSERT INTO resumes (user_id, title) VALUES (?, '가짜 이력서') RETURNING id",
                 Long.class, userId);
+        jdbc.update("INSERT INTO resume_items (resume_id, type, content) VALUES (?, 'skill', '가짜 줄')", resumeId);
+        usePrimary(resumeId);
         companyId = jdbc.queryForObject("""
                 INSERT INTO companies (saramin_company_id, name) VALUES ('TEST-5-05-C', '가짜회사') RETURNING id
                 """, Long.class);
@@ -71,11 +73,37 @@ class NewPostingRecommendServiceTest {
     @Test
     void 가입_폼으로_계산하면_이력서_번호는_비운다() {
         Long position = insertPosition();
+        usePrimary(null);
         scored(userId, null, score(position, "70.00"));
 
         recommendService.recommend(Map.of(userId, List.of(position)));
 
         assertThat(rows(userId)).containsExactly(position + " null 70.00 new_posting");
+    }
+
+    @Test
+    void 대표_이력서에_정리된_줄이_없으면_가입_폼_기준으로_저장한다() {
+        Long position = insertPosition();
+        jdbc.update("DELETE FROM resume_items WHERE resume_id = ?", resumeId);
+        scored(userId, null, score(position, "70.00"));
+
+        recommendService.recommend(Map.of(userId, List.of(position)));
+
+        assertThat(rows(userId)).containsExactly(position + " null 70.00 new_posting");
+    }
+
+    @Test
+    void 채점하는_사이_대표_이력서가_바뀌면_저장하지_않고_다시_할_것으로_남긴다() {
+        Long position = insertPosition();
+        given(scoringService.scorePositions(anyLong(), any())).willAnswer(invocation -> {
+            usePrimary(null);
+            return new ScoringResult(Status.SCORED, resumeId, List.of(score(position, "80.00")), List.of());
+        });
+
+        Map<Long, List<Long>> remaining = recommendService.recommend(Map.of(userId, List.of(position)));
+
+        assertThat(remaining).isEqualTo(Map.of(userId, List.of(position)));
+        assertThat(rows(userId)).isEmpty();
     }
 
     @Test
@@ -145,6 +173,10 @@ class NewPostingRecommendServiceTest {
         assertThat(remaining).isEqualTo(Map.of(
                 embeddingPending, both, aiFailed, both, userId, List.of(pending)));
         assertThat(rows(userId)).containsExactly(ready + " " + resumeId + " 80.00 new_posting");
+    }
+
+    private void usePrimary(Long resumeId) {
+        jdbc.update("UPDATE users SET primary_resume_id = ? WHERE id = ?", resumeId, userId);
     }
 
     private void scored(Long userId, Long resumeId, PositionScore... scores) {
