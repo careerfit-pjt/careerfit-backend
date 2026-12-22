@@ -1,7 +1,9 @@
 package com.careerfit.global.code;
 
 import java.util.Arrays;
+import java.util.List;
 import java.util.Optional;
+import java.util.stream.Stream;
 
 /**
  * 회원 최종 학력 (user_profiles.education_level). 순서가 곧 높낮이다 (고졸 < 초대졸 < 대졸 < 석사 < 박사).
@@ -51,5 +53,16 @@ public enum EducationLevel {
         return fromCode(required)
                 .map(requiredLevel -> compareTo(requiredLevel) >= 0)
                 .orElse(true);
+    }
+
+    /**
+     * 이 학력으로는 지원할 수 없는 공고 학력 조건 값 전부 (4-03). 고졸이면 [초대졸, 초대졸↑, 대졸, 대졸↑, ...].
+     * SQL 에서 meets() 와 같은 규칙으로 거를 때 쓴다: 여기 없는 값(학력무관 · 모르는 값)은 통과
+     */
+    public List<String> unmetConditions() {
+        return Arrays.stream(values())
+                .filter(level -> compareTo(level) < 0)
+                .flatMap(level -> Stream.of(level.code, level.code + OR_HIGHER))
+                .toList();
     }
 }
