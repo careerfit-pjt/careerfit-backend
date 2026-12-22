@@ -23,12 +23,12 @@ public class AiClientConfig {
     }
 
     /**
-     * LLM 을 부르는 API (6-02 요건별 판정 등). 보통 10~30초 걸리고, AI 서버가 LLM 을 한 번에 60초까지
-     * 기다렸다가 다시 부르기도 해서 넉넉하게 기다린다
+     * LLM 을 부르는 API (6-02 요건별 판정 등). 보통 10~30초 걸리지만, AI 서버가 다시 부르면
+     * 최대 183초(60초 × 3번 + 쉬는 시간 3초)까지 걸려서 그보다 길게 기다린다
      */
     @Bean
     public RestClient aiLlmRestClient(@Value("${careerfit.ai-server.url}") String baseUrl) {
-        return restClient(baseUrl, Duration.ofSeconds(120));
+        return restClient(baseUrl, Duration.ofSeconds(200));
     }
 
     private static RestClient restClient(String baseUrl, Duration readTimeout) {
