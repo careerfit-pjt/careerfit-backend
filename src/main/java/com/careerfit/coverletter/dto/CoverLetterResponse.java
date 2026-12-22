@@ -13,6 +13,7 @@ public record CoverLetterResponse(
         String title,
         String content,
         JobPostingRef jobPosting,
+        PositionRef position,
         String feedback,
         OffsetDateTime feedbackAt,
         OffsetDateTime updatedAt,
@@ -27,11 +28,16 @@ public record CoverLetterResponse(
         }
     }
 
-    public static CoverLetterResponse of(CoverLetter letter) {
+    /** 첨삭 기준 부문 (6-05 가 고름). 첨삭 전이거나 부문이 지워졌으면 null */
+    public record PositionRef(Long id, String name) {
+    }
+
+    /** @param position 첨삭 기준 부문. 없으면 null */
+    public static CoverLetterResponse of(CoverLetter letter, PositionRef position) {
         boolean outdated = letter.getFeedbackAt() != null
                 && letter.getFeedbackAt().isBefore(letter.getUpdatedAt());
         return new CoverLetterResponse(letter.getId(), letter.getTitle(), letter.getContent(),
-                JobPostingRef.of(letter.getJobPosting()), letter.getFeedback(),
+                JobPostingRef.of(letter.getJobPosting()), position, letter.getFeedback(),
                 toSeoul(letter.getFeedbackAt()), toSeoul(letter.getUpdatedAt()), outdated);
     }
 

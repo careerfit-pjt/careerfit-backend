@@ -1,5 +1,13 @@
 package com.careerfit.coverletter.controller;
 
+import jakarta.persistence.EntityManager;
+
+import org.springframework.jdbc.core.JdbcTemplate;
+
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
+
+import static org.hamcrest.Matchers.containsString;
+
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doReturn;
@@ -59,6 +67,12 @@ class CoverLetterControllerTest {
 
     @MockitoSpyBean
     CoverLetterRepository coverLetters;
+
+    @Autowired
+    JdbcTemplate jdbc;
+
+    @Autowired
+    EntityManager em;
 
 
     String myToken;
@@ -168,6 +182,38 @@ class CoverLetterControllerTest {
     }
 
     // 상세, 수정, 삭제
+
+    @Test
+    void 새_자소서는_첨삭_기준_부문이_null() throws Exception {
+        create(myToken, postingId, "첨삭 전")
+                .andExpect(content().string(containsString("\"position\":null")));
+    }
+
+    @Test
+    void 상세와_수정_응답에_첨삭_기준_부문이_나오고_숨긴_부문도_이름은_보인다() throws Exception {
+        long id = idOf(create(myToken, postingId, "첨삭한 자소서"));
+        Long positionId = jdbc.queryForObject(
+                "INSERT INTO positions (job_posting_id, name) VALUES (?, 'IT 정보보안') RETURNING id", Long.class, postingId);
+        jdbc.update("UPDATE cover_letters SET position_id = ? WHERE id = ?", positionId, id);
+        em.clear();
+
+        send(get("/cover-letters/" + id), myToken)
+                .andExpect(jsonPath("$.data.position.id").value(positionId))
+                .andExpect(jsonPath("$.data.position.name").value("IT 정보보안"));
+        send(patch("/cover-letters/" + id).contentType(MediaType.APPLICATION_JSON)
+                .content(json(null, "v2", "고친 본문")), myToken)
+                .andExpect(jsonPath("$.data.position.name").value("IT 정보보안"));
+
+        jdbc.update("UPDATE positions SET is_active = FALSE WHERE id = ?", positionId);
+        em.clear();
+        send(get("/cover-letters/" + id), myToken).andExpect(jsonPath("$.data.position.name").value("IT 정보보안"));
+
+        // 공고 정리 등으로 부문이 지워지면 DB 가 position_id 를 비운다 (SET NULL)
+        jdbc.update("DELETE FROM positions WHERE id = ?", positionId);
+        em.clear();
+        send(get("/cover-letters/" + id), myToken)
+                .andExpect(content().string(containsString("\"position\":null")));
+    }
 
     @Test
     void 수정하면_제목과_본문이_바뀐다() throws Exception {
