@@ -96,7 +96,7 @@ class AuthControllerTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.access_token").isString())
                 .andExpect(jsonPath("$.data.token_type").value("Bearer"))
-                .andExpect(jsonPath("$.data.expires_in").value(3600))
+                .andExpect(jsonPath("$.data.expires_in").value(86400))   // 하루
                 .andExpect(jsonPath("$.data.user.id").value(12))
                 .andExpect(jsonPath("$.data.user.email").value("jiwon@example.com"))
                 .andExpect(jsonPath("$.data.user.has_profile").value(true))
@@ -204,7 +204,7 @@ class AuthControllerTest {
     }
 
     @Test
-    void 만료된_토큰은_401() throws Exception {
+    void 만료된_토큰은_401_TOKEN_EXPIRED() throws Exception {
         Instant twoHoursAgo = NOW.minusSeconds(7200);
         JwtProvider past = JwtProvider.of(
                 new JwtProperties("test-only-secret-key-for-careerfit-0123456789", 3600),
@@ -212,7 +212,7 @@ class AuthControllerTest {
 
         mvc.perform(get("/me").header(HttpHeaders.AUTHORIZATION, "Bearer " + past.issue(12L)))
                 .andExpect(status().isUnauthorized())
-                .andExpect(jsonPath("$.error.code").value("UNAUTHORIZED"));
+                .andExpect(jsonPath("$.error.code").value("TOKEN_EXPIRED"));
     }
 
     @Test
