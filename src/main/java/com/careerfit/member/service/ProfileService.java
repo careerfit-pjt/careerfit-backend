@@ -15,6 +15,7 @@ import com.careerfit.member.repository.UserProfileRepository;
 import com.careerfit.member.repository.UserRepository;
 import com.careerfit.recommend.dto.EmbeddingNeededEvent;
 import com.careerfit.recommend.dto.EmbeddingScope;
+import com.careerfit.recommend.dto.RecalculationNeededEvent;
 import com.careerfit.recommend.repository.EmbeddingRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.context.ApplicationEventPublisher;
@@ -58,6 +59,8 @@ public class ProfileService {
         // 예전 폼으로 만든 좌표를 비우고, 커밋된 뒤 새 내용으로 채운다 (4-02)
         embeddings.clearProfile(userId);
         events.publishEvent(new EmbeddingNeededEvent(EmbeddingScope.PROFILE));
+        // 조건이 바뀌었으니 추천을 다시 계산한다. 새 좌표가 채워질 때까지 기다렸다가 돈다 (5-01)
+        events.publishEvent(new RecalculationNeededEvent(userId));
         return response;
     }
 
