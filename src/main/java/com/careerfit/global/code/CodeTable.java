@@ -73,6 +73,15 @@ public class CodeTable {
         return values.stream().map(names.get(type)::get).filter(Objects::nonNull).toList();
     }
 
+    /** 구 · 군 코드 → 그 시 · 도 코드 (중복 없이). 시 · 도 코드이거나 코드표에 없으면 뺀다 */
+    public List<String> parentCodes(CodeType type, Collection<String> values) {
+        return items.get(type).stream()
+                .filter(item -> item.parentCode() != null && values.contains(item.code()))
+                .map(CodeItem::parentCode)
+                .distinct()
+                .toList();
+    }
+
     private static List<CodeItem> read(JsonMapper jsonMapper, CodeType type) {
         try (InputStream in = new ClassPathResource(type.fileName()).getInputStream()) {
             return jsonMapper.readValue(in, ITEM_LIST);
