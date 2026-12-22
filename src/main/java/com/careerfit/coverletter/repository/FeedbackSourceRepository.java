@@ -7,6 +7,7 @@ import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 
 import com.careerfit.global.aiclient.dto.VerdictRequest.Line;
 import lombok.RequiredArgsConstructor;
@@ -36,6 +37,12 @@ public class FeedbackSourceRepository {
                 """, new MapSqlParameterSource("jobPostingId", jobPostingId),
                 (rs, rowNum) -> new PositionCandidate(rs.getLong("id"), rs.getString("name"),
                         rs.getInt("requirement_count")));
+    }
+
+    /** 부문 이름. 숨긴 부문이어도 첨삭 기준이었으므로 보여 준다. 없으면 empty */
+    public Optional<String> findPositionName(Long positionId) {
+        return jdbc.queryForList("SELECT name FROM positions WHERE id = :id",
+                new MapSqlParameterSource("id", positionId), String.class).stream().findFirst();
     }
 
     /**

@@ -8,10 +8,12 @@ import java.util.Map;
 
 import com.careerfit.coverletter.dto.CoverLetterCreateRequest;
 import com.careerfit.coverletter.dto.CoverLetterResponse;
+import com.careerfit.coverletter.dto.CoverLetterResponse.PositionRef;
 import com.careerfit.coverletter.dto.CoverLetterSummaryResponse;
 import com.careerfit.coverletter.dto.CoverLetterUpdateRequest;
 import com.careerfit.coverletter.entity.CoverLetter;
 import com.careerfit.coverletter.repository.CoverLetterRepository;
+import com.careerfit.coverletter.repository.FeedbackSourceRepository;
 import com.careerfit.global.auth.OwnerCheck;
 import com.careerfit.global.error.BusinessException;
 import com.careerfit.global.error.ErrorCode;
@@ -30,6 +32,7 @@ import org.springframework.transaction.annotation.Transactional;
 public class CoverLetterService {
 
     private final CoverLetterRepository coverLetters;
+    private final FeedbackSourceRepository feedbackSources;
     private final JobPostingRepository jobPostings;
     private final UserRepository users;
     private final Clock clock;
@@ -57,7 +60,7 @@ public class CoverLetterService {
 
         // 동시에 두 번 저장하면 둘 다 위의 중복 확인을 지나칠 수 있음 → DB UNIQUE 에러를 409 로
         try {
-            return CoverLetterResponse.of(coverLetters.saveAndFlush(letter));
+            return CoverLetterResponse.of(coverLetters.saveAndFlush(letter), null);   // 새 자소서는 첨삭 전
         } catch (DataIntegrityViolationException e) {
             if (e.getCause() instanceof ConstraintViolationException violation
                     && "uq_cover_letters_user_posting".equals(violation.getConstraintName())) {
@@ -86,7 +89,7 @@ public class CoverLetterService {
     /** GET /cover-letters/{id} */
     @Transactional(readOnly = true)
     public CoverLetterResponse get(Long userId, Long id) {
-        return CoverLetterResponse.of(findOwned(userId, id));
+        return response(findOwned(userId, id));
     }
 
     /** PATCH /cover-letters/{id} 제목 & 본문만 업데이트 */
@@ -94,7 +97,7 @@ public class CoverLetterService {
     public CoverLetterResponse update(Long userId, Long id, CoverLetterUpdateRequest request) {
         CoverLetter letter = findOwned(userId, id);
         letter.edit(request.title(), request.content(), now());
-        return CoverLetterResponse.of(letter);
+        return response(letter);
     }
 
     /** DELETE /cover-letters/{id} 첨삭본 같은 행이라 같이 지워짐 */
@@ -105,6 +108,14 @@ public class CoverLetterService {
             findOwned(userId, id);   // 없으면 404, 남의 거면 403
             throw new BusinessException(ErrorCode.NOT_FOUND);
         }
+    }
+
+    /** 상세 응답. 첨삭 기준 부문 이름을 붙인다 (부문 엔티티가 없어서 이름만 SQL 로) */
+    private CoverLetterResponse response(CoverLetter letter) {
+        Long positionId = letter.getPositionId();
+        PositionRef position = positionId == null ? null
+                : feedbackSources.findPositionName(positionId).map(name -> new PositionRef(positionId, name)).orElse(null);
+        return CoverLetterResponse.of(letter, position);
     }
 
     /** 없으면 404, 남의 거면 403 */
