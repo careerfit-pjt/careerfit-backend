@@ -5,9 +5,11 @@ import java.util.List;
 
 import com.careerfit.global.auth.LoginUser;
 import com.careerfit.global.response.ApiResponse;
+import com.careerfit.resume.dto.ResumeDetailResponse;
 import com.careerfit.resume.dto.ResumeRevisionRequest;
 import com.careerfit.resume.dto.ResumeRevisionResponse;
 import com.careerfit.resume.dto.ResumeSummaryResponse;
+import com.careerfit.resume.dto.ResumeUploadResponse;
 import com.careerfit.resume.service.PdfUpload;
 import com.careerfit.resume.service.ResumeService;
 import com.careerfit.resume.service.ResumeService.ResumeFile;
@@ -30,7 +32,7 @@ import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.multipart.MultipartFile;
 
-/** 이력서 업로드 · 목록 · 삭제 · PDF 보기 (2-08), 수정 = 새 버전 (3-05). 전부 로그인 필요 */
+/** 이력서 업로드 · 목록 · 삭제 · PDF 보기 (2-08), 수정 = 새 버전 (3-05), 상세 + 줄 (3-04). 전부 로그인 필요 */
 @RestController
 @RequiredArgsConstructor
 public class ResumeController {
@@ -39,7 +41,7 @@ public class ResumeController {
 
     @PostMapping("/resumes")
     @ResponseStatus(HttpStatus.CREATED)
-    public ApiResponse<ResumeSummaryResponse> upload(@LoginUser Long userId,
+    public ApiResponse<ResumeUploadResponse> upload(@LoginUser Long userId,
                                                      @RequestParam(value = "file", required = false) MultipartFile file,
                                                      @RequestParam(value = "title", required = false) String title) {
         return ApiResponse.of(resumeService.upload(userId, PdfUpload.of(file, title)));
@@ -48,6 +50,12 @@ public class ResumeController {
     @GetMapping("/resumes")
     public ApiResponse<List<ResumeSummaryResponse>> list(@LoginUser Long userId) {
         return ApiResponse.of(resumeService.list(userId));
+    }
+
+    /** 이력서 상세 + 줄 (3-04). 줄 확인 화면(3-07)이 씀 */
+    @GetMapping("/resumes/{id}")
+    public ApiResponse<ResumeDetailResponse> detail(@LoginUser Long userId, @PathVariable Long id) {
+        return ApiResponse.of(resumeService.detail(userId, id));
     }
 
     @DeleteMapping("/resumes/{id}")

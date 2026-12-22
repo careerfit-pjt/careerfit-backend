@@ -13,6 +13,7 @@ import com.careerfit.resume.dto.ResumeItemInput;
 import com.careerfit.resume.dto.ResumeRevisionRequest;
 import com.careerfit.resume.dto.ResumeRevisionResponse;
 import com.careerfit.resume.dto.ResumeSummaryResponse;
+import com.careerfit.resume.dto.ResumeUploadResponse;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -203,6 +204,11 @@ class ResumeRevisionServiceTest {
     }
 
     private ResumeSummaryResponse upload(Long userId, String title) {
+        ResumeUploadResponse r = uploadFull(userId, title);
+        return new ResumeSummaryResponse(r.id(), r.title(), r.fileUrl(), r.isPrimary(), r.itemsCount(), r.createdAt());
+    }
+
+    private ResumeUploadResponse uploadFull(Long userId, String title) {
         MockMultipartFile file = new MockMultipartFile("file", "resume.pdf", "application/pdf", PdfUploadTest.PDF);
         return resumeService.upload(userId, PdfUpload.of(file, title));
     }

@@ -23,7 +23,10 @@ import java.util.List;
 import com.careerfit.global.auth.JwtProvider;
 import com.careerfit.global.error.BusinessException;
 import com.careerfit.global.error.ErrorCode;
+import com.careerfit.resume.dto.ResumeDetailResponse;
+import com.careerfit.resume.dto.ResumeItemResponse;
 import com.careerfit.resume.dto.ResumeSummaryResponse;
+import com.careerfit.resume.dto.ResumeUploadResponse;
 import com.careerfit.resume.service.PdfUpload;
 import com.careerfit.resume.service.ResumeService;
 import com.careerfit.resume.service.ResumeService.ResumeFile;
@@ -63,7 +66,7 @@ class ResumeControllerTest {
 
     @Test
     void 업로드하면_201과_명세_모양() throws Exception {
-        given(resumeService.upload(eq(7L), any())).willReturn(SUMMARY);
+        given(resumeService.upload(eq(7L), any())).willReturn(ResumeUploadResponse.of(SUMMARY, "failed", "no_text"));
 
         mvc.perform(multipart("/resumes")
                         .file(new MockMultipartFile("file", "resume.pdf", "application/pdf", PDF))
@@ -75,7 +78,9 @@ class ResumeControllerTest {
                 .andExpect(jsonPath("$.data.file_url").value("/files/resumes/31.pdf"))
                 .andExpect(jsonPath("$.data.is_primary").value(false))
                 .andExpect(jsonPath("$.data.items_count").value(0))
-                .andExpect(jsonPath("$.data.created_at").value("2026-12-21T10:00:00+09:00"));
+                .andExpect(jsonPath("$.data.created_at").value("2026-12-21T10:00:00+09:00"))
+                .andExpect(jsonPath("$.data.parse_status").value("failed"))
+                .andExpect(jsonPath("$.data.parse_reason").value("no_text"));
 
         ArgumentCaptor<PdfUpload> captor = ArgumentCaptor.forClass(PdfUpload.class);
         verify(resumeService).upload(eq(7L), captor.capture());
@@ -113,6 +118,52 @@ class ResumeControllerTest {
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.error.details.file").exists());
         verifyNoInteractions(resumeService);
+    }
+
+    @Test
+    void 상세는_명세_모양_남의_것은_403_없으면_404() throws Exception {
+        given(resumeService.detail(7L, 31L)).willReturn(new ResumeDetailResponse(
+                31L, "2026 하반기 백엔드", "/files/resumes/31.pdf", true,
+                List.of(new ResumeItemResponse(301L, "project", "Spring Boot로 동아리 예약 서비스 개발"),
+                        new ResumeItemResponse(302L, "career", "학과 전산실 근로 6개월"))));
+
+        mvc.perform(get("/resumes/31").header(HttpHeaders.AUTHORIZATION, bearer()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.id").value(31))
+                .andExpect(jsonPath("$.data.title").value("2026 하반기 백엔드"))
+                .andExpect(jsonPath("$.data.file_url").value("/files/resumes/31.pdf"))
+                .andExpect(jsonPath("$.data.is_primary").value(true))
+                .andExpect(jsonPath("$.data.items.length()").value(2))
+                .andExpect(jsonPath("$.data.items[0].id").value(301))
+                .andExpect(jsonPath("$.data.items[0].type").value("project"))
+                .andExpect(jsonPath("$.data.items[0].content").value("Spring Boot로 동아리 예약 서비스 개발"))
+                .andExpect(jsonPath("$.data.items[1].type").value("career"));
+
+        given(resumeService.detail(7L, 32L)).willThrow(new BusinessException(ErrorCode.FORBIDDEN));
+        mvc.perform(get("/resumes/32").header(HttpHeaders.AUTHORIZATION, bearer()))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.error.code").value("FORBIDDEN"));
+
+        given(resumeService.detail(7L, 33L)).willThrow(new BusinessException(ErrorCode.NOT_FOUND));
+        mvc.perform(get("/resumes/33").header(HttpHeaders.AUTHORIZATION, bearer()))
+                .andExpect(status().isNotFound());
+
+        mvc.perform(get("/resumes/31")).andExpect(status().isUnauthorized());
+        mvc.perform(get("/resumes/abc").header(HttpHeaders.AUTHORIZATION, bearer()))
+                .andExpect(status().is4xxClientError());
+    }
+
+    @Test
+    void 줄을_나눴으면_parse_status_ok_이고_parse_reason_은_null() throws Exception {
+        given(resumeService.upload(eq(7L), any())).willReturn(ResumeUploadResponse.of(SUMMARY, "ok", null));
+
+        mvc.perform(multipart("/resumes")
+                        .file(new MockMultipartFile("file", "resume.pdf", "application/pdf", PDF))
+                        .param("title", "2026 하반기 백엔드")
+                        .header(HttpHeaders.AUTHORIZATION, bearer()))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.data.parse_status").value("ok"))
+                .andExpect(jsonPath("$.data.parse_reason").doesNotExist());
     }
 
     @Test
