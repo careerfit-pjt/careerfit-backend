@@ -32,6 +32,19 @@ class JwtProviderTest {
     }
 
     @Test
+    void 서명이_맞고_만료된_토큰만_만료로_본다() {
+        String token = provider.issue(12L);
+
+        assertThat(providerAt(NOW.plusSeconds(3599), SECRET).isExpired(token)).isFalse();
+        assertThat(providerAt(NOW.plusSeconds(3601), SECRET).isExpired(token)).isTrue();
+        // 다른 키로 서명했으면 만료됐어도 만료가 아니라 틀린 토큰
+        String forged = providerAt(NOW, "another-secret-key-for-careerfit-9876543210").issue(12L);
+        assertThat(providerAt(NOW.plusSeconds(3601), SECRET).isExpired(forged)).isFalse();
+        assertThat(provider.isExpired("not-a-jwt")).isFalse();
+        assertThat(provider.isExpired("")).isFalse();
+    }
+
+    @Test
     void 다른_키로_서명한_토큰은_거절한다() {
         String token = providerAt(NOW, "another-secret-key-for-careerfit-9876543210").issue(12L);
 

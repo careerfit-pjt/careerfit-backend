@@ -14,6 +14,8 @@ public enum ErrorCode {
     // 공통
     VALIDATION_ERROR(HttpStatus.BAD_REQUEST, "입력값을 확인해 주세요."),
     UNAUTHORIZED(HttpStatus.UNAUTHORIZED, "로그인이 필요해요."),
+    /** 서명은 맞는데 유효 시간(careerfit.jwt.expires-in)이 지난 토큰. 화면은 로그인 화면으로 보낸다 */
+    TOKEN_EXPIRED(HttpStatus.UNAUTHORIZED, "로그인이 만료됐어요. 다시 로그인해 주세요."),
     FORBIDDEN(HttpStatus.FORBIDDEN, "권한이 없어요."),
     NOT_FOUND(HttpStatus.NOT_FOUND, "찾을 수 없어요."),
     METHOD_NOT_ALLOWED(HttpStatus.METHOD_NOT_ALLOWED, "지원하지 않는 요청 방식이에요."),

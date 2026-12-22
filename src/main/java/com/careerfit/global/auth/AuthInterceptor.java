@@ -1,6 +1,7 @@
 package com.careerfit.global.auth;
 
 import java.util.Arrays;
+import java.util.Optional;
 
 import com.careerfit.global.error.BusinessException;
 import com.careerfit.global.error.ErrorCode;
@@ -15,8 +16,10 @@ import org.springframework.web.servlet.HandlerInterceptor;
 
 /**
  * Authorization: Bearer <토큰> 을 검사해 회원 번호를 요청에 담는다.
- * 토큰이 없거나 · 형식이 틀리거나 · 서명이 틀리거나 · 만료면 401 UNAUTHORIZED.
- * 단, 컨트롤러가 @LoginUser(required = false) 를 받으면 토큰이 "없을 때만" 그냥 통과시킨다 (2-10).
+ * 토큰이 없거나 · 형식이 틀리거나 · 서명이 틀리면 401 UNAUTHORIZED, 서명은 맞는데 만료면 401 TOKEN_EXPIRED.
+ * 단, 컨트롤러가 @LoginUser(required = false) 를 받으면 (로그인 선택: 공고 목록 · 상세 · 기업)
+ * - 토큰이 없거나 만료됐으면 비회원으로 통과시킨다. 화면에 저장된 토큰이 만료돼도 공고는 계속 볼 수 있게
+ * - 서명이 틀리거나 형식이 틀린 토큰은 그대로 401 (2-10 부터의 동작. 위조 · 깨진 토큰을 조용히 넘기지 않음)
  */
 @Component
 @RequiredArgsConstructor
@@ -39,9 +42,18 @@ public class AuthInterceptor implements HandlerInterceptor {
         if (header == null || !header.regionMatches(true, 0, BEARER_PREFIX, 0, BEARER_PREFIX.length())) {
             throw new BusinessException(ErrorCode.UNAUTHORIZED);
         }
-        Long userId = jwtProvider.parseUserId(header.substring(BEARER_PREFIX.length()).trim())
-                .orElseThrow(() -> new BusinessException(ErrorCode.UNAUTHORIZED));
-        request.setAttribute(USER_ID_ATTRIBUTE, userId);
+        String token = header.substring(BEARER_PREFIX.length()).trim();
+        Optional<Long> userId = jwtProvider.parseUserId(token);
+        if (userId.isEmpty()) {
+            if (!jwtProvider.isExpired(token)) {
+                throw new BusinessException(ErrorCode.UNAUTHORIZED);
+            }
+            if (allowsGuest(handler)) {
+                return true; // 만료된 토큰: 로그인 선택 API 는 비회원으로
+            }
+            throw new BusinessException(ErrorCode.TOKEN_EXPIRED);
+        }
+        request.setAttribute(USER_ID_ATTRIBUTE, userId.get());
         return true;
     }
 
