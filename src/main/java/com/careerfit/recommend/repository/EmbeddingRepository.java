@@ -154,7 +154,7 @@ public class EmbeddingRepository {
     }
 
     /** pgvector 글자 표기: [0.1,0.2,...] */
-    private static String toVector(float[] embedding) {
+    static String toVector(float[] embedding) {
         StringBuilder sb = new StringBuilder(embedding.length * 13).append('[');
         for (int i = 0; i < embedding.length; i++) {
             if (i > 0) {
