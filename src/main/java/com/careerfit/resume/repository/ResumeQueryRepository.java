@@ -25,7 +25,7 @@ public class ResumeQueryRepository {
     private static final ZoneId SEOUL = ZoneId.of("Asia/Seoul");
 
     private static final String SELECT = """
-            SELECT r.id, r.title, r.file_url, r.created_at,
+            SELECT r.id, r.title, r.file_url, r.created_at, r.ocr,
                    (u.primary_resume_id IS NOT NULL AND u.primary_resume_id = r.id) AS is_primary,
                    (SELECT COUNT(*) FROM resume_items i WHERE i.resume_id = r.id) AS items_count
             FROM resumes r
@@ -54,6 +54,7 @@ public class ResumeQueryRepository {
                 rs.getString("file_url"),
                 rs.getBoolean("is_primary"),
                 rs.getLong("items_count"),
-                rs.getObject("created_at", OffsetDateTime.class).atZoneSameInstant(SEOUL).toOffsetDateTime());
+                rs.getObject("created_at", OffsetDateTime.class).atZoneSameInstant(SEOUL).toOffsetDateTime(),
+                rs.getBoolean("ocr"));
     }
 }

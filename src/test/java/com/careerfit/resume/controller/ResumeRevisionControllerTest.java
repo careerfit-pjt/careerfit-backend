@@ -55,7 +55,7 @@ class ResumeRevisionControllerTest {
     void 수정하면_201과_새_이력서_요약_suggest_primary() throws Exception {
         given(resumeService.revise(eq(7L), eq(31L), any())).willReturn(new ResumeRevisionResponse(
                 40L, "2026 하반기 백엔드 (수정)", null, false, 2,
-                OffsetDateTime.parse("2026-12-22T00:10:00+09:00"), true));
+                OffsetDateTime.parse("2026-12-22T00:10:00+09:00"), false, true));
 
         mvc.perform(revise(31, """
                         {"title": "2026 하반기 백엔드 (수정)",
@@ -81,7 +81,7 @@ class ResumeRevisionControllerTest {
     @Test
     void 제목은_안_보내도_된다() throws Exception {
         given(resumeService.revise(eq(7L), eq(31L), any())).willReturn(new ResumeRevisionResponse(
-                40L, "2026 하반기 백엔드", null, false, 1, OffsetDateTime.parse("2026-12-22T00:10:00+09:00"), false));
+                40L, "2026 하반기 백엔드", null, false, 1, OffsetDateTime.parse("2026-12-22T00:10:00+09:00"), false, false));
 
         mvc.perform(revise(31, ONE_ITEM))
                 .andExpect(status().isCreated())
@@ -144,7 +144,7 @@ class ResumeRevisionControllerTest {
     @Test
     void 내용은_여러_줄이어도_된다() throws Exception {
         given(resumeService.revise(eq(7L), eq(31L), any())).willReturn(new ResumeRevisionResponse(
-                40L, "제목", null, false, 1, OffsetDateTime.parse("2026-12-22T00:10:00+09:00"), false));
+                40L, "제목", null, false, 1, OffsetDateTime.parse("2026-12-22T00:10:00+09:00"), false, false));
 
         mvc.perform(revise(31, "{\"items\": [{\"type\": \"project\", \"content\": \"쇼핑몰 API\\n- 결제 담당\"}]}"))
                 .andExpect(status().isCreated());

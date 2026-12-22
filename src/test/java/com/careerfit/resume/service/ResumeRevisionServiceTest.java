@@ -205,7 +205,7 @@ class ResumeRevisionServiceTest {
 
     private ResumeSummaryResponse upload(Long userId, String title) {
         ResumeUploadResponse r = uploadFull(userId, title);
-        return new ResumeSummaryResponse(r.id(), r.title(), r.fileUrl(), r.isPrimary(), r.itemsCount(), r.createdAt());
+        return new ResumeSummaryResponse(r.id(), r.title(), r.fileUrl(), r.isPrimary(), r.itemsCount(), r.createdAt(), r.ocr());
     }
 
     private ResumeUploadResponse uploadFull(Long userId, String title) {
