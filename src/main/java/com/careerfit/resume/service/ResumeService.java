@@ -15,6 +15,7 @@ import com.careerfit.global.error.ErrorCode;
 import com.careerfit.member.repository.UserRepository;
 import com.careerfit.recommend.dto.EmbeddingNeededEvent;
 import com.careerfit.recommend.dto.EmbeddingScope;
+import com.careerfit.recommend.dto.RecalculationNeededEvent;
 import com.careerfit.resume.dto.ResumeDetailResponse;
 import com.careerfit.resume.dto.ResumeItemInput;
 import com.careerfit.resume.dto.ResumeRevisionRequest;
@@ -89,8 +90,10 @@ public class ResumeService {
         }
         resumes.flush();
 
-        // 대표가 없으면 (첫 이력서, 또는 대표를 지운 뒤) 이 이력서가 대표 (2-09)
-        users.setPrimaryResumeIfEmpty(userId, resumeId);
+        // 대표가 없으면 (첫 이력서, 또는 대표를 지운 뒤) 이 이력서가 대표 (2-09) → 추천 다시 계산 (5-01)
+        if (users.setPrimaryResumeIfEmpty(userId, resumeId) > 0) {
+            events.publishEvent(new RecalculationNeededEvent(userId));
+        }
 
         resumeItems.insertAll(resumeId, parsed.items().stream()
                 .map(item -> new ResumeItemInput(item.type(), item.content()))
@@ -112,14 +115,19 @@ public class ResumeService {
     @Transactional
     public void delete(Long userId, Long resumeId) {
         Resume resume = findOwned(userId, resumeId);
+        boolean wasPrimary = resumeId.equals(users.findPrimaryResumeId(userId));
         resumes.delete(resume);
         resumes.flush();
+        // 대표였으면 이 이력서로 계산한 추천은 cascade 로 지워졌고, 이제 가입 폼으로 다시 계산한다 (5-01)
+        if (wasPrimary) {
+            events.publishEvent(new RecalculationNeededEvent(userId));
+        }
         afterCommit(() -> fileStore.delete(resumeId));
     }
 
     /**
      * 대표 이력서 지정 (2-09). 없으면 404, 남의 것이면 403 NOT_YOUR_RESUME.
-     * 바꾼 뒤 추천 다시 계산(5-01)은 5-01 에서 연결한다.
+     * 바꾼 뒤 커밋되면 추천을 다시 계산한다 (5-01).
      */
     @Transactional
     public Long setPrimary(Long userId, Long resumeId) {
@@ -138,6 +146,7 @@ public class ResumeService {
         if (updated == 0) {
             throw new BusinessException(ErrorCode.NOT_FOUND);
         }
+        events.publishEvent(new RecalculationNeededEvent(userId));
         return resumeId;
     }
 

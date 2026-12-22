@@ -1,7 +1,10 @@
 package com.careerfit.recommend.repository;
 
+import java.util.Collection;
+import java.util.HashSet;
 import java.util.List;
 import java.util.OptionalInt;
+import java.util.Set;
 
 import com.careerfit.recommend.dto.PositionScore;
 import lombok.RequiredArgsConstructor;
@@ -46,6 +49,45 @@ public class RecommendationSaveRepository {
             saved += count;
         }
         return OptionalInt.of(saved);
+    }
+
+    /**
+     * 회원 다시 계산 저장 (5-01). 채점하는 사이 대표 이력서가 바뀌었으면 옛 점수라서 아무것도 안 하고 false
+     * - 이미 있는 줄은 score · resume_id 를 새로 쓰고 reason 은 그대로. created_at 은 recalculated 줄만 새로 쓰고
+     *   new_posting 줄은 그대로 둔다 (바꾸면 읽은 알림이 다시 울림, 5-06)
+     * - 새 줄은 recalculated. 새 공고 배치(5-05)가 나중에 new_posting 으로 바꿀 수 있다
+     * - 지우는 줄은 계산을 시작하기 전에 있던 줄(before) 중 이번에 추천하지 않은 것. 계산하는 사이 배치가 넣은 줄과
+     *   좌표가 덜 채워져 이번에 채점하지 못한 부문(keep)의 줄은 지우지 않는다
+     *
+     * @param scores 추천 최저 점수 이상인 것만
+     */
+    @Transactional
+    public boolean saveRecalculated(long userId, Long resumeId, List<PositionScore> scores,
+                                    Collection<Long> keep, Collection<Long> before) {
+        if (!lockIfCurrent(userId, resumeId)) {
+            return false;
+        }
+        SqlParameterSource[] rows = scores.stream().map(s -> new MapSqlParameterSource("userId", userId)
+                .addValue("positionId", s.positionId())
+                .addValue("resumeId", resumeId)
+                .addValue("score", s.score())).toArray(SqlParameterSource[]::new);
+        jdbc.batchUpdate("""
+                INSERT INTO recommendations (user_id, position_id, resume_id, score, reason, created_at)
+                VALUES (:userId, :positionId, CAST(:resumeId AS BIGINT), :score, 'recalculated', clock_timestamp())
+                ON CONFLICT (user_id, position_id)
+                DO UPDATE SET score = EXCLUDED.score, resume_id = EXCLUDED.resume_id,
+                              created_at = CASE WHEN recommendations.reason = 'new_posting'
+                                                THEN recommendations.created_at ELSE EXCLUDED.created_at END
+                """, rows);
+
+        Set<Long> removable = new HashSet<>(before);
+        scores.forEach(s -> removable.remove(s.positionId()));
+        removable.removeAll(keep);
+        if (!removable.isEmpty()) {
+            jdbc.update("DELETE FROM recommendations WHERE user_id = :userId AND position_id IN (:positionIds)",
+                    new MapSqlParameterSource("userId", userId).addValue("positionIds", removable));
+        }
+        return true;
     }
 
     /**
