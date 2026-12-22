@@ -15,12 +15,13 @@ public record ResumeUploadResponse(
         boolean isPrimary,
         long itemsCount,
         OffsetDateTime createdAt,
+        boolean ocr,
         String parseStatus,
         String parseReason
 ) {
 
     public static ResumeUploadResponse of(ResumeSummaryResponse summary, String parseStatus, String parseReason) {
         return new ResumeUploadResponse(summary.id(), summary.title(), summary.fileUrl(), summary.isPrimary(),
-                summary.itemsCount(), summary.createdAt(), parseStatus, parseReason);
+                summary.itemsCount(), summary.createdAt(), summary.ocr(), parseStatus, parseReason);
     }
 }
