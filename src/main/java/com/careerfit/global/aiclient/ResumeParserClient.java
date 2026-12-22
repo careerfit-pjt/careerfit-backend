@@ -33,10 +33,14 @@ public class ResumeParserClient {
 
     private final RestClient restClient;
 
-    /** 공용 aiRestClient 는 그대로 두고, 이 호출에만 시간 제한을 둔다 (PDF 처리는 보통 1초 안쪽) */
+    /**
+     * 공용 aiRestClient 는 그대로 두고, 이 호출에만 시간 제한을 둔다.
+     * 글자가 든 PDF 는 보통 1초 안쪽이지만, 스캔본은 AI 서버가 OCR 로 읽느라 수십 초 걸려서 60초까지 기다린다.
+     * 업로드 요청 안에서 부르지만 트랜잭션 밖이라 기다리는 동안 DB 연결은 안 잡는다
+     */
     public ResumeParserClient(RestClient aiRestClient,
                               @Value("${careerfit.ai-server.resume-parse.connect-timeout:3s}") Duration connectTimeout,
-                              @Value("${careerfit.ai-server.resume-parse.read-timeout:30s}") Duration readTimeout) {
+                              @Value("${careerfit.ai-server.resume-parse.read-timeout:60s}") Duration readTimeout) {
         // HTTP/1.1 고정: 기본값(HTTP/2)이면 'Upgrade: h2c' 를 붙여 보내는데, AI 서버(uvicorn)는 이걸 못 받아 본문(PDF)을 잃음
         JdkClientHttpRequestFactory factory = new JdkClientHttpRequestFactory(HttpClient.newBuilder()
                 .version(HttpClient.Version.HTTP_1_1)

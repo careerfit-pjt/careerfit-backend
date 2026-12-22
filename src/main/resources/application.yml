@@ -38,6 +38,8 @@ server:
 careerfit:
   ai-server:
     url: ${AI_SERVER_URL:http://localhost:8000}
+    resume-parse:
+      read-timeout: 60s          # 이력서 정리(3-04). 스캔본은 OCR 로 수십 초 걸림
   jwt:
     secret: ${JWT_SECRET:}       # 32바이트 이상. 없으면 서버가 안 뜸 (.env에 넣기)
     expires-in: 86400            # 토큰 유효 시간(초), 하루. 로그인 응답의 expires_in. 지나면 401 TOKEN_EXPIRED
