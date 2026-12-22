@@ -11,8 +11,14 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import java.util.List;
 import java.util.Map;
 
+import com.careerfit.analysis.dto.AnalysisDetailResponse;
+import com.careerfit.analysis.dto.AnalysisDetailResponse.Item;
+import com.careerfit.analysis.dto.AnalysisDetailResponse.RequirementRef;
+import com.careerfit.analysis.dto.AnalysisDetailResponse.ResumeItemRef;
 import com.careerfit.analysis.dto.AnalysisSummaryResponse;
 import com.careerfit.global.aiclient.AiAnalysisClient;
+import com.careerfit.global.aiclient.dto.InterviewQuestionRequest;
+import com.careerfit.global.aiclient.dto.InterviewQuestionRequest.JudgedRequirement;
 import com.careerfit.global.aiclient.dto.VerdictRequest;
 import com.careerfit.global.aiclient.dto.VerdictRequest.Line;
 import com.careerfit.global.aiclient.dto.VerdictResult.Verdict;
@@ -28,14 +34,19 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 
 /**
- * 자세히 분석 저장 (6-02). 진짜 DB + 가짜 AI 서버 응답.
+ * 자세히 분석 저장 (6-02)과 조회 (6-03). 진짜 DB + 가짜 AI 서버 응답.
  * 테스트용 회원 · 이력서 · 공고는 모두 가짜 값이고, 끝나면 지운다.
  */
 @SpringBootTest
 class AnalysisServiceTest {
 
+    static final List<String> QUESTIONS = List.of("첫 질문?", "\"둘째\", 질문?");
+
     @Autowired
     AnalysisService analysisService;
+
+    @Autowired
+    AnalysisSaveService saveService;
 
     @Autowired
     JdbcTemplate jdbc;
@@ -54,6 +65,7 @@ class AnalysisServiceTest {
 
     @BeforeEach
     void setUp() {
+        given(ai.interviewQuestions(any())).willReturn(QUESTIONS);
         me = insert("INSERT INTO users (email, name, password_hash) VALUES (?, '테스트', 'x') RETURNING id",
                 "analysis-" + System.nanoTime() + "@test.local");
         resumeId = createResume("2026 하반기 백엔드");
@@ -70,7 +82,7 @@ class AnalysisServiceTest {
                 postingId);
         duty = createRequirement("duty", "사내 API 개발");
         required = createRequirement("required", "Java 경력 3년 이상");
-        preferred = createRequirement("preferred", "AWS 경험");
+        preferred = createRequirement("preferred", "꼼꼼한 분");
     }
 
     @AfterEach
@@ -86,7 +98,7 @@ class AnalysisServiceTest {
 
         AnalysisSummaryResponse summary = analysisService.create(me, positionId);
 
-        assertThat(summary.score()).isEqualTo(50.0);   // met + partial + unmet
+        assertThat(summary.score()).isEqualTo(70.0);   // (업무 2 + 필수 1.5) / 5, 우대는 이력서로 알 수 없어서 뺌
         assertThat(summary.position().name()).isEqualTo("백엔드 개발자");
         assertThat(summary.resume().id()).isEqualTo(resumeId);
         assertThat(summary.resume().title()).isEqualTo("2026 하반기 백엔드");
@@ -96,14 +108,14 @@ class AnalysisServiceTest {
         assertThat(jdbc.queryForMap("SELECT user_id, position_id, resume_id, interview_questions::text AS q "
                 + "FROM analyses WHERE id = ?", summary.id()))
                 .containsEntry("user_id", me).containsEntry("position_id", positionId)
-                .containsEntry("resume_id", resumeId).containsEntry("q", "[]");
+                .containsEntry("resume_id", resumeId).containsEntry("q", "[\"첫 질문?\", \"\\\"둘째\\\", 질문?\"]");
         assertThat(itemsOf(summary.id()))
                 .extracting(m -> m.get("requirement_id"), m -> m.get("verdict"), m -> m.get("resume_item_id"),
-                        m -> m.get("reason"))
+                        m -> m.get("reason"), m -> m.get("checkable"))
                 .containsExactly(
-                        tuple(duty, "met", careerLine, "백엔드 개발 경력이 있음"),
-                        tuple(required, "partial", careerLine, "경력이 1년 모자람"),
-                        tuple(preferred, "unmet", null, "AWS 경험이 적혀 있지 않음"));
+                        tuple(duty, "met", careerLine, "백엔드 개발 경력이 있음", true),
+                        tuple(required, "partial", careerLine, "경력이 1년 모자람", true),
+                        tuple(preferred, "unmet", null, "꼼꼼함은 이력서로 확인할 수 없음", false));
     }
 
     @Test
@@ -118,7 +130,7 @@ class AnalysisServiceTest {
         verify(ai).judge(new VerdictRequest("백엔드 개발자",
                 List.of(new Line(duty, "duty", "사내 API 개발"),
                         new Line(required, "required", "Java 경력 3년 이상"),
-                        new Line(preferred, "preferred", "AWS 경험")),
+                        new Line(preferred, "preferred", "꼼꼼한 분")),
                 List.of(new Line(careerLine, "career", "가나소프트 백엔드 개발 2년"),
                         new Line(skillLine, "skill", "Java, Spring Boot"))));
     }
@@ -149,10 +161,11 @@ class AnalysisServiceTest {
     @Test
     void 같은_요건_판정이_두_번_오면_UNIQUE에_걸려_분석도_안_남는다() {
         // AiAnalysisClient 가 먼저 막지만, 뚫려도 DB 가 막고 analyses 줄까지 같이 취소되는지 확인
-        given(ai.judge(any())).willReturn(List.of(
-                new Verdict(duty, "met", careerLine, "첫 번째"), new Verdict(duty, "unmet", null, "두 번째")));
+        List<Verdict> twice = List.of(new Verdict(duty, "met", careerLine, "첫 번째", true),
+                new Verdict(duty, "unmet", null, "두 번째", true));
 
-        assertThatThrownBy(() -> analysisService.create(me, positionId))
+        assertThatThrownBy(() -> saveService.save(me, positionId, resumeId,
+                List.of(new Line(duty, "duty", "사내 API 개발")), twice, QUESTIONS))
                 .isInstanceOf(DataIntegrityViolationException.class);
         assertThat(analysisCount()).isZero();
     }
@@ -209,11 +222,100 @@ class AnalysisServiceTest {
         assertThat(analysisCount()).isZero();
     }
 
+    // ── 면접 질문 (6-03) ──
+
+    @Test
+    void 면접_질문은_판정이_붙은_요건으로_만든다() {
+        given(ai.judge(any())).willReturn(goodVerdicts());
+
+        analysisService.create(me, positionId);
+
+        verify(ai).interviewQuestions(new InterviewQuestionRequest("백엔드 개발자",
+                List.of(new JudgedRequirement("duty", "사내 API 개발", "met", "백엔드 개발 경력이 있음"),
+                        new JudgedRequirement("required", "Java 경력 3년 이상", "partial", "경력이 1년 모자람"),
+                        new JudgedRequirement("preferred", "꼼꼼한 분", "unmet", "꼼꼼함은 이력서로 확인할 수 없음")),
+                List.of(new Line(careerLine, "career", "가나소프트 백엔드 개발 2년"),
+                        new Line(skillLine, "skill", "Java, Spring Boot"))));
+    }
+
+    @Test
+    void 면접_질문만_실패하면_판정과_점수는_저장하고_질문은_빈_목록() {
+        given(ai.judge(any())).willReturn(goodVerdicts());
+        given(ai.interviewQuestions(any())).willThrow(new BusinessException(ErrorCode.AI_FAILED));
+
+        Long id = analysisService.create(me, positionId).id();
+
+        AnalysisDetailResponse detail = analysisService.get(me, id);
+        assertThat(detail.score()).isEqualTo(70.0);
+        assertThat(detail.items()).hasSize(3);
+        assertThat(detail.interviewQuestions()).isEmpty();
+    }
+
+    // ── 조회 (6-03) ──
+
+    @Test
+    void 결과를_조회하면_요약과_판정과_면접_질문이_나온다() {
+        given(ai.judge(any())).willReturn(goodVerdicts());
+        AnalysisSummaryResponse summary = analysisService.create(me, positionId);
+
+        AnalysisDetailResponse detail = analysisService.get(me, summary.id());
+
+        assertThat(detail).usingRecursiveComparison().ignoringFields("items", "interviewQuestions")
+                .isEqualTo(AnalysisDetailResponse.of(summary, List.of(), List.of()));
+        assertThat(detail.interviewQuestions()).isEqualTo(QUESTIONS);
+        assertThat(detail.items()).containsExactly(
+                new Item("met", true, new RequirementRef(duty, "duty", "사내 API 개발", true),
+                        new ResumeItemRef(careerLine, "가나소프트 백엔드 개발 2년"), "백엔드 개발 경력이 있음"),
+                new Item("partial", true, new RequirementRef(required, "required", "Java 경력 3년 이상", true),
+                        new ResumeItemRef(careerLine, "가나소프트 백엔드 개발 2년"), "경력이 1년 모자람"),
+                new Item("unmet", false, new RequirementRef(preferred, "preferred", "꼼꼼한 분", true),
+                        null, "꼼꼼함은 이력서로 확인할 수 없음"));
+    }
+
+    @Test
+    void 나중에_요건을_숨기거나_이력서_줄을_지워도_예전_판정은_나온다() {
+        given(ai.judge(any())).willReturn(goodVerdicts());
+        Long id = analysisService.create(me, positionId).id();
+        jdbc.update("UPDATE requirements SET is_active = FALSE WHERE id = ?", duty);
+        jdbc.update("DELETE FROM resume_items WHERE id = ?", careerLine);
+
+        AnalysisDetailResponse detail = analysisService.get(me, id);
+
+        assertThat(detail.score()).isEqualTo(70.0);
+        assertThat(detail.items()).hasSize(3);
+        assertThat(detail.items().getFirst().requirement().isActive()).isFalse();
+        assertThat(detail.items().getFirst().resumeItem()).isNull();
+    }
+
+    @Test
+    void 남의_분석은_403_없는_분석은_404() {
+        given(ai.judge(any())).willReturn(goodVerdicts());
+        Long id = analysisService.create(me, positionId).id();
+
+        assertThatThrownBy(() -> analysisService.get(-1L, id))
+                .extracting(e -> ((BusinessException) e).getErrorCode()).isEqualTo(ErrorCode.FORBIDDEN);
+        assertThatThrownBy(() -> analysisService.get(me, -1L))
+                .extracting(e -> ((BusinessException) e).getErrorCode()).isEqualTo(ErrorCode.NOT_FOUND);
+    }
+
+    @Test
+    void 목록은_내_것만_최근_것부터_부문으로_거를_수_있다() {
+        given(ai.judge(any())).willReturn(goodVerdicts());
+        Long first = analysisService.create(me, positionId).id();
+        Long second = analysisService.create(me, positionId).id();
+
+        assertThat(analysisService.list(me, null)).extracting(AnalysisSummaryResponse::id)
+                .containsExactly(second, first);
+        assertThat(analysisService.list(me, positionId)).hasSize(2);
+        assertThat(analysisService.list(me, -1L)).isEmpty();
+        assertThat(analysisService.list(-1L, positionId)).isEmpty();
+    }
+
     private List<Verdict> goodVerdicts() {
         return List.of(
-                new Verdict(duty, "met", careerLine, "백엔드 개발 경력이 있음"),
-                new Verdict(required, "partial", careerLine, "경력이 1년 모자람"),
-                new Verdict(preferred, "unmet", null, "AWS 경험이 적혀 있지 않음"));
+                new Verdict(duty, "met", careerLine, "백엔드 개발 경력이 있음", true),
+                new Verdict(required, "partial", careerLine, "경력이 1년 모자람", true),
+                new Verdict(preferred, "unmet", null, "꼼꼼함은 이력서로 확인할 수 없음", false));
     }
 
     private void assertFails(ErrorCode expected) {

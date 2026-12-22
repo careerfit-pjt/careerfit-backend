@@ -6,6 +6,8 @@ import java.util.Set;
 import java.util.stream.Collectors;
 
 import com.careerfit.global.aiclient.dto.AiResponse;
+import com.careerfit.global.aiclient.dto.InterviewQuestionRequest;
+import com.careerfit.global.aiclient.dto.InterviewQuestionResult;
 import com.careerfit.global.aiclient.dto.VerdictRequest;
 import com.careerfit.global.aiclient.dto.VerdictRequest.Line;
 import com.careerfit.global.aiclient.dto.VerdictResult;
@@ -21,7 +23,7 @@ import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientException;
 
 /**
- * AI 서버의 자세히 분석 API 호출 (6-02).
+ * AI 서버의 자세히 분석 API 호출 (6-02 판정, 6-03 면접 질문).
  * AI 서버는 계산만 하고, 결과 저장은 백엔드(AnalysisService)가 한다.
  */
 @Slf4j
@@ -31,6 +33,10 @@ public class AiAnalysisClient {
     private static final Set<String> VERDICTS = Set.of("met", "partial", "unmet");
 
     private static final ParameterizedTypeReference<AiResponse<VerdictResult>> VERDICT_RESPONSE =
+            new ParameterizedTypeReference<>() {
+            };
+
+    private static final ParameterizedTypeReference<AiResponse<InterviewQuestionResult>> QUESTION_RESPONSE =
             new ParameterizedTypeReference<>() {
             };
 
@@ -45,24 +51,42 @@ public class AiAnalysisClient {
      * AI 서버가 꺼져 있거나 4xx · 5xx 이거나, 요건당 1개가 아닌 답이 오면 AI_FAILED
      */
     public List<Verdict> judge(VerdictRequest request) {
-        AiResponse<VerdictResult> response;
-        try {
-            response = aiRestClient.post()
-                    .uri("/analyses/verdicts")
-                    .contentType(MediaType.APPLICATION_JSON)
-                    .body(request)
-                    .retrieve()
-                    .body(VERDICT_RESPONSE);
-        } catch (RestClientException e) {
-            log.warn("AI 서버 요건별 판정 호출 실패: {}", e.getMessage());
-            throw new BusinessException(ErrorCode.AI_FAILED);
-        }
-        if (response == null || response.data() == null || response.data().items() == null
-                || !matches(request, response.data().items())) {
+        VerdictResult result = post("/analyses/verdicts", request, VERDICT_RESPONSE);
+        if (result == null || result.items() == null || !matches(request, result.items())) {
             log.warn("AI 서버 요건별 판정 응답이 보낸 요건 · 이력서 줄과 맞지 않음");
             throw new BusinessException(ErrorCode.AI_FAILED);
         }
-        return response.data().items();
+        return result.items();
+    }
+
+    /**
+     * 판정이 붙은 요건 + 이력서 줄 → 면접 예상 질문 (POST /analyses/interview-questions).
+     * 호출에 실패하거나 질문이 없거나 빈 질문이 섞여 오면 AI_FAILED
+     */
+    public List<String> interviewQuestions(InterviewQuestionRequest request) {
+        InterviewQuestionResult result = post("/analyses/interview-questions", request, QUESTION_RESPONSE);
+        if (result == null || result.questions() == null || result.questions().isEmpty()
+                || result.questions().stream().anyMatch(q -> q == null || q.isBlank())) {
+            log.warn("AI 서버 면접 질문 응답이 비어 있음");
+            throw new BusinessException(ErrorCode.AI_FAILED);
+        }
+        return result.questions();
+    }
+
+    /** 응답의 data. 응답 본문이 비었으면 null */
+    private <T> T post(String uri, Object request, ParameterizedTypeReference<AiResponse<T>> type) {
+        try {
+            AiResponse<T> response = aiRestClient.post()
+                    .uri(uri)
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .body(request)
+                    .retrieve()
+                    .body(type);
+            return response == null ? null : response.data();
+        } catch (RestClientException e) {
+            log.warn("AI 서버 호출 실패 ({}): {}", uri, e.getMessage());
+            throw new BusinessException(ErrorCode.AI_FAILED);
+        }
     }
 
     /** 보낸 요건마다 정확히 1개이고, 근거 줄은 보낸 이력서 줄 중 하나인지 */
@@ -74,6 +98,7 @@ public class AiAnalysisClient {
             boolean valid = judged.add(v.requirementId())
                     && v.verdict() != null && VERDICTS.contains(v.verdict())
                     && v.reason() != null
+                    && v.checkable() != null
                     && (v.resumeItemId() == null || resumeItemIds.contains(v.resumeItemId()));
             if (!valid) {
                 return false;
