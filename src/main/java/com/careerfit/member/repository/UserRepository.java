@@ -1,5 +1,6 @@
 package com.careerfit.member.repository;
 
+import java.util.List;
 import java.util.Optional;
 
 import com.careerfit.member.entity.User;
@@ -45,4 +46,17 @@ public interface UserRepository extends JpaRepository<User, Long> {
     /** 지금 대표 이력서 번호. 대표가 없으면 null (3-05 suggest_primary) */
     @Query(value = "SELECT primary_resume_id FROM users WHERE id = :userId", nativeQuery = true)
     Long findPrimaryResumeId(@Param("userId") Long userId);
+
+    /** 회원 탈퇴 (2-04): 회원 줄을 잠그고 비밀번호 해시를 읽는다. 없는 회원이면 null */
+    @Query(value = "SELECT password_hash FROM users WHERE id = :userId FOR UPDATE", nativeQuery = true)
+    String lockPasswordHash(@Param("userId") Long userId);
+
+    /** 회원 탈퇴 (2-04): 지울 이력서 PDF 를 찾으려고 */
+    @Query(value = "SELECT id FROM resumes WHERE user_id = :userId", nativeQuery = true)
+    List<Long> findResumeIds(@Param("userId") Long userId);
+
+    /** 회원 탈퇴 (2-04): 나머지는 DB 가 cascade 로 지운다 */
+    @Modifying(clearAutomatically = true)
+    @Query(value = "DELETE FROM users WHERE id = :userId", nativeQuery = true)
+    int deleteRow(@Param("userId") Long userId);
 }
