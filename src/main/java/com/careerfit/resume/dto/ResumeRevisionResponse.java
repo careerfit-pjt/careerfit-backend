@@ -14,11 +14,12 @@ public record ResumeRevisionResponse(
         boolean isPrimary,
         long itemsCount,
         OffsetDateTime createdAt,
+        boolean ocr,
         boolean suggestPrimary
 ) {
 
     public static ResumeRevisionResponse of(ResumeSummaryResponse summary, boolean suggestPrimary) {
         return new ResumeRevisionResponse(summary.id(), summary.title(), summary.fileUrl(), summary.isPrimary(),
-                summary.itemsCount(), summary.createdAt(), suggestPrimary);
+                summary.itemsCount(), summary.createdAt(), summary.ocr(), suggestPrimary);
     }
 }

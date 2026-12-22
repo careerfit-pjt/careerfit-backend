@@ -79,7 +79,7 @@ public class ResumeService {
     }
 
     private ResumeSummaryResponse save(Long userId, String title, byte[] pdf, ResumeParseResult parsed) {
-        Resume resume = resumes.saveAndFlush(new Resume(userId, title));
+        Resume resume = resumes.saveAndFlush(new Resume(userId, title, parsed.ocr()));
         Long resumeId = resume.getId();
 
         afterRollback(() -> fileStore.delete(resumeId));

@@ -49,7 +49,7 @@ class ResumeControllerTest {
 
     static final ResumeSummaryResponse SUMMARY = new ResumeSummaryResponse(
             31L, "2026 하반기 백엔드", "/files/resumes/31.pdf", false, 0,
-            OffsetDateTime.parse("2026-12-21T10:00:00+09:00"));
+            OffsetDateTime.parse("2026-12-21T10:00:00+09:00"), false);
 
     @Autowired
     MockMvc mvc;
@@ -123,7 +123,7 @@ class ResumeControllerTest {
     @Test
     void 상세는_명세_모양_남의_것은_403_없으면_404() throws Exception {
         given(resumeService.detail(7L, 31L)).willReturn(new ResumeDetailResponse(
-                31L, "2026 하반기 백엔드", "/files/resumes/31.pdf", true,
+                31L, "2026 하반기 백엔드", "/files/resumes/31.pdf", true, false,
                 List.of(new ResumeItemResponse(301L, "project", "Spring Boot로 동아리 예약 서비스 개발"),
                         new ResumeItemResponse(302L, "career", "학과 전산실 근로 6개월"))));
 
@@ -164,6 +164,28 @@ class ResumeControllerTest {
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.data.parse_status").value("ok"))
                 .andExpect(jsonPath("$.data.parse_reason").doesNotExist());
+    }
+
+    @Test
+    void ocr_칸은_업로드_상세_목록_응답에_늘_있다() throws Exception {
+        ResumeSummaryResponse scanned = new ResumeSummaryResponse(
+                32L, "스캔본", "/files/resumes/32.pdf", false, 1,
+                OffsetDateTime.parse("2026-12-21T10:00:00+09:00"), true);
+        given(resumeService.upload(eq(7L), any())).willReturn(ResumeUploadResponse.of(scanned, "ok", null));
+        given(resumeService.list(7L)).willReturn(List.of(scanned, SUMMARY));
+        given(resumeService.detail(7L, 32L)).willReturn(ResumeDetailResponse.of(scanned, List.of()));
+
+        mvc.perform(multipart("/resumes")
+                        .file(new MockMultipartFile("file", "resume.pdf", "application/pdf", PDF))
+                        .param("title", "스캔본")
+                        .header(HttpHeaders.AUTHORIZATION, bearer()))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.data.ocr").value(true));
+        mvc.perform(get("/resumes").header(HttpHeaders.AUTHORIZATION, bearer()))
+                .andExpect(jsonPath("$.data[0].ocr").value(true))
+                .andExpect(jsonPath("$.data[1].ocr").value(false));   // false 도 빠지지 않고 나옴
+        mvc.perform(get("/resumes/32").header(HttpHeaders.AUTHORIZATION, bearer()))
+                .andExpect(jsonPath("$.data.ocr").value(true));
     }
 
     @Test

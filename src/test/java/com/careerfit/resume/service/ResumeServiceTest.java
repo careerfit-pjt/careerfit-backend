@@ -475,7 +475,7 @@ class ResumeServiceTest {
 
     private ResumeSummaryResponse upload(Long userId, String title) {
         ResumeUploadResponse r = uploadFull(userId, title);
-        return new ResumeSummaryResponse(r.id(), r.title(), r.fileUrl(), r.isPrimary(), r.itemsCount(), r.createdAt());
+        return new ResumeSummaryResponse(r.id(), r.title(), r.fileUrl(), r.isPrimary(), r.itemsCount(), r.createdAt(), r.ocr());
     }
 
     private ResumeUploadResponse uploadFull(Long userId, String title) {
@@ -487,5 +487,44 @@ class ResumeServiceTest {
         String email = name + "-" + System.nanoTime() + "@resume.careerfit.test";
         return jdbc.queryForObject(
                 "INSERT INTO users (email, name, password_hash) VALUES (?, ?, 'x') RETURNING id", Long.class, email, name);
+    }
+
+    // ── OCR 표시 (V5) ──
+
+    @Test
+    void OCR_로_읽은_이력서는_업로드_목록_상세_모두_ocr_true() {
+        given(resumeParser.parse(any())).willReturn(ResumeParseResult.ok(List.of(new Item("skill", "Java")), true));
+
+        ResumeUploadResponse saved = uploadFull(me, "스캔본");
+
+        assertThat(saved.ocr()).isTrue();
+        assertThat(resumeService.detail(me, saved.id()).ocr()).isTrue();
+        assertThat(resumeService.list(me)).filteredOn(r -> r.id().equals(saved.id()))
+                .extracting(ResumeSummaryResponse::ocr).containsExactly(true);
+        assertThat(jdbc.queryForObject("SELECT ocr FROM resumes WHERE id = ?", Boolean.class, saved.id())).isTrue();
+    }
+
+    @Test
+    void 글자_PDF_와_정리_실패는_ocr_false() {
+        given(resumeParser.parse(any())).willReturn(ResumeParseResult.ok(List.of(new Item("skill", "Java"))));
+        assertThat(uploadFull(me, "글자").ocr()).isFalse();
+
+        given(resumeParser.parse(any())).willReturn(ResumeParseResult.failed("ai_unavailable"));
+        ResumeUploadResponse failed = uploadFull(me, "실패");
+        assertThat(failed.ocr()).isFalse();
+        assertThat(resumeService.detail(me, failed.id()).ocr()).isFalse();
+    }
+
+    @Test
+    void OCR_이력서를_직접_고친_새_버전은_ocr_false() {
+        given(resumeParser.parse(any())).willReturn(ResumeParseResult.ok(List.of(new Item("skill", "Jvaa")), true));
+        ResumeUploadResponse original = uploadFull(me, "스캔본");
+
+        var revised = resumeService.revise(me, original.id(), new com.careerfit.resume.dto.ResumeRevisionRequest(
+                null, List.of(new com.careerfit.resume.dto.ResumeItemInput("skill", "Java"))));
+
+        assertThat(revised.ocr()).isFalse();
+        assertThat(resumeService.detail(me, revised.id()).ocr()).isFalse();
+        assertThat(resumeService.detail(me, original.id()).ocr()).isTrue();   // 예전 버전은 그대로
     }
 }
