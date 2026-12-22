@@ -3,6 +3,7 @@ package com.careerfit.recommend.controller;
 import static org.hamcrest.Matchers.contains;
 import static org.hamcrest.Matchers.hasSize;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -141,6 +142,7 @@ class RecommendationControllerTest {
         list(me, "").andExpect(status().isOk())
                 .andExpect(jsonPath("$.data", hasSize(0)))
                 .andExpect(jsonPath("$.basis").doesNotExist())
+                .andExpect(content().string(org.hamcrest.Matchers.containsString("\"basis\":null")))
                 .andExpect(jsonPath("$.page.total").value(0));
 
         recommend(me, position(posting("open", future()), "A"), null, 60, "recalculated", "2026-12-19T00:00:00Z");
