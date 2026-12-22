@@ -10,6 +10,8 @@ import com.careerfit.global.auth.OwnerCheck;
 import com.careerfit.global.error.BusinessException;
 import com.careerfit.global.error.ErrorCode;
 import com.careerfit.member.repository.UserRepository;
+import com.careerfit.recommend.dto.EmbeddingNeededEvent;
+import com.careerfit.recommend.dto.EmbeddingScope;
 import com.careerfit.resume.dto.ResumeRevisionRequest;
 import com.careerfit.resume.dto.ResumeRevisionResponse;
 import com.careerfit.resume.dto.ResumeSummaryResponse;
@@ -18,6 +20,7 @@ import com.careerfit.resume.repository.ResumeItemJdbcRepository;
 import com.careerfit.resume.repository.ResumeQueryRepository;
 import com.careerfit.resume.repository.ResumeRepository;
 import lombok.RequiredArgsConstructor;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -39,6 +42,7 @@ public class ResumeService {
     private final ResumeQueryRepository resumeQueries;
     private final ResumeItemJdbcRepository resumeItems;
     private final ResumeFileStore fileStore;
+    private final ApplicationEventPublisher events;
 
     @Transactional
     public ResumeSummaryResponse upload(Long userId, PdfUpload upload) {
@@ -60,7 +64,7 @@ public class ResumeService {
         // 대표가 없으면 (첫 이력서, 또는 대표를 지운 뒤) 이 이력서가 대표 (2-09)
         users.setPrimaryResumeIfEmpty(userId, resumeId);
 
-        // 3-04(PDF → 줄 나누기)는 여기서 이어서 실행할 예정
+        // 3-04(PDF → 줄 나누기)는 여기서 이어서 실행할 예정. 줄을 저장한 뒤 revise() 처럼 EmbeddingNeededEvent 를 보내면 좌표가 채워진다
         return resumeQueries.findOne(userId, resumeId).orElseThrow();
     }
 
@@ -122,6 +126,8 @@ public class ResumeService {
 
         Resume revision = resumes.saveAndFlush(new Resume(userId, title));
         resumeItems.insertAll(revision.getId(), request.items());
+        // 새 버전의 이력서 · 줄 좌표는 커밋된 뒤 채운다 (4-02)
+        events.publishEvent(new EmbeddingNeededEvent(EmbeddingScope.RESUME));
 
         Long primaryResumeId = users.findPrimaryResumeId(userId);
         boolean suggestPrimary = primaryResumeId == null || primaryResumeId.equals(resumeId);

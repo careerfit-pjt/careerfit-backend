@@ -16,7 +16,7 @@ import org.hibernate.generator.EventType;
 
 /**
  * resumes 표 한 줄 = 이력서 한 개 (2-08).
- * embedding 은 AI 연동(4단계) 때 매핑한다. 수정은 제자리에서 고치지 않고 새 줄로 저장한다 (3-05).
+ * embedding 은 여기서 매핑하지 않고 SQL 로 다룬다 (4-02 EmbeddingRepository). 수정은 제자리에서 고치지 않고 새 줄로 저장한다 (3-05).
  */
 @Entity
 @Table(name = "resumes")

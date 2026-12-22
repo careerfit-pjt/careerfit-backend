@@ -13,13 +13,18 @@ import com.careerfit.member.dto.ProfileResponse;
 import com.careerfit.member.entity.UserProfile;
 import com.careerfit.member.repository.UserProfileRepository;
 import com.careerfit.member.repository.UserRepository;
+import com.careerfit.recommend.dto.EmbeddingNeededEvent;
+import com.careerfit.recommend.dto.EmbeddingScope;
+import com.careerfit.recommend.repository.EmbeddingRepository;
 import lombok.RequiredArgsConstructor;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
  * 가입 폼 저장 · 조회 (2-07).
- * 저장은 "없으면 만들고 있으면 전부 고침" 이다. 추천 다시 계산 · profile_embedding 재생성은 5-01 에서 붙인다.
+ * 저장은 "없으면 만들고 있으면 전부 고침" 이다. profile_embedding 은 비워 두면 뒤에서 채운다 (4-02).
+ * 추천 다시 계산은 5-01 에서 붙인다.
  */
 @Service
 @RequiredArgsConstructor
@@ -29,6 +34,8 @@ public class ProfileService {
     private final UserRepository users;
     private final CodeTable codeTable;
     private final Clock clock;
+    private final EmbeddingRepository embeddings;
+    private final ApplicationEventPublisher events;
 
     /**
      * PUT /me/profile. 값 검사(400)를 먼저 하고 DB 에 쓴다.
@@ -47,7 +54,11 @@ public class ProfileService {
         profiles.insertIfAbsent(userId);
         UserProfile profile = profiles.findById(userId).orElseThrow();
         profile.update(form, now);
-        return ProfileResponse.of(profiles.saveAndFlush(profile));
+        ProfileResponse response = ProfileResponse.of(profiles.saveAndFlush(profile));
+        // 예전 폼으로 만든 좌표를 비우고, 커밋된 뒤 새 내용으로 채운다 (4-02)
+        embeddings.clearProfile(userId);
+        events.publishEvent(new EmbeddingNeededEvent(EmbeddingScope.PROFILE));
+        return response;
     }
 
     /** GET /me/profile. 폼을 안 끝낸 회원은 줄이 없어서 404 → 화면이 가입 폼으로 보낸다 */
