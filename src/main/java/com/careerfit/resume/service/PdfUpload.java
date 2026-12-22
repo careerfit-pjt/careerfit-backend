@@ -53,7 +53,8 @@ public record PdfUpload(MultipartFile file, String title) {
         if (trimmed.chars().anyMatch(Character::isISOControl)) {
             throw invalid("title", "제목에 쓸 수 없는 문자가 있어요.");
         }
-        if (trimmed.length() > TITLE_MAX) {
+        // 이모지 같은 글자도 1자로 센다 (수정 버전 제목 @CodePointLength, 화면이 자르는 기준과 같게)
+        if (trimmed.codePointCount(0, trimmed.length()) > TITLE_MAX) {
             throw invalid("title", "제목은 " + TITLE_MAX + "자까지 쓸 수 있어요.");
         }
         return trimmed;
