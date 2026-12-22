@@ -10,6 +10,8 @@ import static org.springframework.test.web.client.response.MockRestResponseCreat
 
 import java.util.List;
 
+import com.careerfit.global.aiclient.dto.InterviewQuestionRequest;
+import com.careerfit.global.aiclient.dto.InterviewQuestionRequest.JudgedRequirement;
 import com.careerfit.global.aiclient.dto.VerdictRequest;
 import com.careerfit.global.aiclient.dto.VerdictRequest.Line;
 import com.careerfit.global.aiclient.dto.VerdictResult.Verdict;
@@ -26,7 +28,7 @@ import org.springframework.test.json.JsonCompareMode;
 import org.springframework.test.web.client.MockRestServiceServer;
 import org.springframework.web.client.RestClient;
 
-/** AI 서버 없이 가짜 응답으로 요청 · 응답 모양 확인 (6-02) */
+/** AI 서버 없이 가짜 응답으로 요청 · 응답 모양 확인 (6-02 판정, 6-03 면접 질문) */
 class AiAnalysisClientTest {
 
     static final VerdictRequest REQUEST = new VerdictRequest("백엔드 개발자",
@@ -55,27 +57,29 @@ class AiAnalysisClientTest {
                         """, JsonCompareMode.STRICT))
                 .andRespond(withSuccess("""
                         {"data": {"items": [
-                          {"requirement_id": 801, "verdict": "partial", "resume_item_id": 71, "reason": "1년 모자람"},
-                          {"requirement_id": 802, "verdict": "unmet", "resume_item_id": null, "reason": "경험 없음"}]}}
+                          {"requirement_id": 801, "verdict": "partial", "resume_item_id": 71, "reason": "1년 모자람", "checkable": true},
+                          {"requirement_id": 802, "verdict": "unmet", "resume_item_id": null, "reason": "성격은 알 수 없음", "checkable": false}]}}
                         """, MediaType.APPLICATION_JSON));
 
         assertThat(client.judge(REQUEST)).containsExactly(
-                new Verdict(801L, "partial", 71L, "1년 모자람"),
-                new Verdict(802L, "unmet", null, "경험 없음"));
+                new Verdict(801L, "partial", 71L, "1년 모자람", true),
+                new Verdict(802L, "unmet", null, "성격은 알 수 없음", false));
         server.verify();
     }
 
-    /** 요건이 빠짐 / 두 번 옴 / 안 보낸 요건 / 안 보낸 이력서 줄 / 모르는 판정 / 빈 응답 */
+    /** 요건이 빠짐 / 두 번 옴 / 안 보낸 요건 / 안 보낸 이력서 줄 / 모르는 판정 / checkable 없음 / 빈 응답 */
     @ParameterizedTest
     @ValueSource(strings = {
             "{\"data\": {\"items\": [" + V801 + "]}}",
             "{\"data\": {\"items\": [" + V801 + "," + V801 + "," + V802 + "]}}",
             "{\"data\": {\"items\": [" + V801 + "," + V802 + ","
-                    + "{\"requirement_id\": 999, \"verdict\": \"met\", \"resume_item_id\": null, \"reason\": \"-\"}]}}",
+                    + "{\"requirement_id\": 999, \"verdict\": \"met\", \"resume_item_id\": null, \"reason\": \"-\", \"checkable\": true}]}}",
             "{\"data\": {\"items\": [" + V801 + ","
-                    + "{\"requirement_id\": 802, \"verdict\": \"met\", \"resume_item_id\": 999, \"reason\": \"-\"}]}}",
+                    + "{\"requirement_id\": 802, \"verdict\": \"met\", \"resume_item_id\": 999, \"reason\": \"-\", \"checkable\": true}]}}",
             "{\"data\": {\"items\": [" + V801 + ","
-                    + "{\"requirement_id\": 802, \"verdict\": \"maybe\", \"resume_item_id\": null, \"reason\": \"-\"}]}}",
+                    + "{\"requirement_id\": 802, \"verdict\": \"maybe\", \"resume_item_id\": null, \"reason\": \"-\", \"checkable\": true}]}}",
+            "{\"data\": {\"items\": [" + V801 + ","
+                    + "{\"requirement_id\": 802, \"verdict\": \"unmet\", \"resume_item_id\": null, \"reason\": \"-\"}]}}",
             "{\"data\": {}}",
             "{}"
     })
@@ -87,9 +91,9 @@ class AiAnalysisClientTest {
     }
 
     static final String V801 =
-            "{\"requirement_id\": 801, \"verdict\": \"met\", \"resume_item_id\": 71, \"reason\": \"경력 있음\"}";
+            "{\"requirement_id\": 801, \"verdict\": \"met\", \"resume_item_id\": 71, \"reason\": \"경력 있음\", \"checkable\": true}";
     static final String V802 =
-            "{\"requirement_id\": 802, \"verdict\": \"unmet\", \"resume_item_id\": null, \"reason\": \"경험 없음\"}";
+            "{\"requirement_id\": 802, \"verdict\": \"unmet\", \"resume_item_id\": null, \"reason\": \"경험 없음\", \"checkable\": true}";
 
     @Test
     void AI_서버가_502이면_AI_FAILED() {
@@ -101,6 +105,38 @@ class AiAnalysisClientTest {
     @Test
     void AI_서버가_꺼져_있으면_AI_FAILED() {
         assertAiFailed(new AiAnalysisClient(RestClient.builder().baseUrl("http://127.0.0.1:1").build()));
+    }
+
+    static final InterviewQuestionRequest QUESTION_REQUEST = new InterviewQuestionRequest("백엔드 개발자",
+            List.of(new JudgedRequirement("required", "Java 경력 3년 이상", "partial", "1년 모자람")),
+            List.of(new Line(71L, "career", "가나소프트 백엔드 개발 2년")));
+
+    @Test
+    void 판정이_붙은_요건을_보내고_면접_질문을_받는다() {
+        server.expect(requestTo("http://ai.test/analyses/interview-questions"))
+                .andExpect(method(HttpMethod.POST))
+                .andExpect(content().json("""
+                        {"position_name": "백엔드 개발자",
+                         "requirements": [{"type": "required", "content": "Java 경력 3년 이상",
+                                           "verdict": "partial", "reason": "1년 모자람"}],
+                         "resume_items": [{"id": 71, "type": "career", "content": "가나소프트 백엔드 개발 2년"}]}
+                        """, JsonCompareMode.STRICT))
+                .andRespond(withSuccess("{\"data\": {\"questions\": [\"첫 질문?\", \"둘째 질문?\"]}}",
+                        MediaType.APPLICATION_JSON));
+
+        assertThat(client.interviewQuestions(QUESTION_REQUEST)).containsExactly("첫 질문?", "둘째 질문?");
+        server.verify();
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"{\"data\": {\"questions\": []}}", "{\"data\": {\"questions\": [\"질문?\", \" \"]}}",
+            "{\"data\": {}}", "{}"})
+    void 면접_질문이_비어_있으면_AI_FAILED(String body) {
+        server.expect(requestTo("http://ai.test/analyses/interview-questions"))
+                .andRespond(withSuccess(body, MediaType.APPLICATION_JSON));
+
+        assertThatThrownBy(() -> client.interviewQuestions(QUESTION_REQUEST))
+                .extracting(e -> ((BusinessException) e).getErrorCode()).isEqualTo(ErrorCode.AI_FAILED);
     }
 
     private static void assertAiFailed(AiAnalysisClient client) {

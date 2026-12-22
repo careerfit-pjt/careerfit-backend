@@ -12,12 +12,14 @@ public record VerdictResult(List<Verdict> items) {
      *
      * @param verdict      met / partial / unmet
      * @param resumeItemId 근거가 된 이력서 줄. 없으면 null
+     * @param checkable    이력서로 확인할 수 있는 요건인지. false 면 점수에서 뺀다 (6-03)
      */
     public record Verdict(
             @JsonProperty("requirement_id") Long requirementId,
             String verdict,
             @JsonProperty("resume_item_id") Long resumeItemId,
-            String reason
+            String reason,
+            Boolean checkable
     ) {
     }
 }
