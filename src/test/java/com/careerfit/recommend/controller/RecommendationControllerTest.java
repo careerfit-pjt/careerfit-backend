@@ -165,6 +165,60 @@ class RecommendationControllerTest {
 
     // 보조 함수
 
+    @Test
+    void 요건이_있는_부문이_점수가_낮아도_먼저_오고_has_requirements_로_알려_준다() throws Exception {
+        Long posting = posting("open", future());
+        Long withReq = position(posting, "요건 있음");
+        Long titleOnly = position(posting, "제목만");
+        requirement(withReq, "Java 경험", true);
+        recommend(me, withReq, null, 60, "recalculated", "2026-12-19T00:00:00Z");
+        recommend(me, titleOnly, null, 90, "recalculated", "2026-12-19T00:00:00Z");
+
+        list(me, "").andExpect(jsonPath("$.data[*].position.name", contains("요건 있음", "제목만")))
+                .andExpect(jsonPath("$.data[0].score").value(60.0))
+                .andExpect(jsonPath("$.data[0].has_requirements").value(true))
+                .andExpect(jsonPath("$.data[1].score").value(90.0))
+                .andExpect(jsonPath("$.data[1].has_requirements").value(false));
+    }
+
+    @Test
+    void 숨긴_요건만_있으면_요건_없는_부문으로_본다() throws Exception {
+        Long posting = posting("open", future());
+        Long hiddenOnly = position(posting, "숨긴 요건만");
+        Long withReq = position(posting, "요건 있음");
+        requirement(hiddenOnly, "숨긴 요건", false);
+        requirement(withReq, "Spring", true);
+        recommend(me, hiddenOnly, null, 95, "recalculated", "2026-12-19T00:00:00Z");
+        recommend(me, withReq, null, 50, "recalculated", "2026-12-19T00:00:00Z");
+
+        list(me, "").andExpect(jsonPath("$.data[*].position.name", contains("요건 있음", "숨긴 요건만")))
+                .andExpect(jsonPath("$.data[1].has_requirements").value(false));
+    }
+
+    @Test
+    void 페이지를_넘겨도_요건_있는_부문_먼저_순서가_이어진다() throws Exception {
+        Long posting = posting("open", future());
+        // 요건 있음 70 · 65 · 60, 요건 없음 99 · 98
+        for (int i = 0; i < 3; i++) {
+            Long id = position(posting, "있음 " + (70 - i * 5));
+            requirement(id, "요건 " + i, true);
+            recommend(me, id, null, 70 - i * 5, "recalculated", "2026-12-19T00:00:00Z");
+        }
+        for (int i = 0; i < 2; i++) {
+            recommend(me, position(posting, "없음 " + (99 - i)), null, 99 - i, "recalculated", "2026-12-19T00:00:00Z");
+        }
+
+        list(me, "?page=1&size=2").andExpect(jsonPath("$.data[*].position.name", contains("있음 70", "있음 65")));
+        list(me, "?page=2&size=2").andExpect(jsonPath("$.data[*].position.name", contains("있음 60", "없음 99")));
+        list(me, "?page=3&size=2").andExpect(jsonPath("$.data[*].position.name", contains("없음 98")))
+                .andExpect(jsonPath("$.page.total").value(5));
+    }
+
+    private void requirement(Long positionId, String content, boolean active) {
+        jdbc.update("INSERT INTO requirements (position_id, type, content, is_active) VALUES (?, 'required', ?, ?)",
+                positionId, content, active);
+    }
+
     private ResultActions list(Long userId, String query) throws Exception {
         return mvc.perform(get("/recommendations" + query)
                 .header(HttpHeaders.AUTHORIZATION, "Bearer " + jwtProvider.issue(userId)));

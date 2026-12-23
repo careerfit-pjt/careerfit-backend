@@ -39,15 +39,27 @@ public class RecommendationQueryRepository {
             WHERE r.user_id = :userId
             """;
 
+    /**
+     * 요건이 정리된 부문인지. 분석(6-02 NO_REQUIREMENTS)과 같은 기준: 살아 있는 요건이 하나라도 있음.
+     * 본문을 못 나눈 공고(이미지 공고 등)는 부문만 있고 요건이 없어 점수가 부문 이름으로만 매겨진다
+     */
+    private static final String HAS_REQUIREMENTS =
+            "EXISTS (SELECT 1 FROM requirements q WHERE q.position_id = ps.id AND q.is_active)";
+
     private final NamedParameterJdbcTemplate jdbc;
 
-    /** 점수 높은 순, 같으면 최근 추천 · 부문 번호 순 */
+    /**
+     * 요건이 정리된 부문 먼저 (눌러 봐도 요건 판정 · 분석이 안 되는 추천이 위에 오지 않게),
+     * 그 안에서 점수 높은 순, 같으면 최근 추천 · 부문 번호 순. 점수 값과 저장은 그대로, 보여 주는 순서만
+     */
     public List<RecommendationResponse> findPage(Long userId, Instant now, int size, int offset) {
         return jdbc.query("""
                 SELECT r.score, r.reason, r.created_at, ps.id AS position_id, ps.name AS position_name,
-                       jp.id AS job_posting_id, jp.title, jp.deadline, c.id AS company_id, c.name AS company_name
+                       jp.id AS job_posting_id, jp.title, jp.deadline, c.id AS company_id, c.name AS company_name,
+                       """ + HAS_REQUIREMENTS + """
+                 AS has_requirements
                 """ + VISIBLE + """
-                ORDER BY r.score DESC, r.created_at DESC, ps.id
+                ORDER BY has_requirements DESC, r.score DESC, r.created_at DESC, ps.id
                 LIMIT :size OFFSET :offset
                 """, params(userId, now).addValue("size", size).addValue("offset", offset),
                 (rs, rowNum) -> new RecommendationResponse(
@@ -56,7 +68,8 @@ public class RecommendationQueryRepository {
                         new PositionRef(rs.getLong("position_id"), rs.getString("position_name")),
                         new JobPostingRef(rs.getLong("job_posting_id"), rs.getString("title"), seoul(rs, "deadline")),
                         new CompanyRef(rs.getLong("company_id"), rs.getString("company_name")),
-                        seoul(rs, "created_at")));
+                        seoul(rs, "created_at"),
+                        rs.getBoolean("has_requirements")));
     }
 
     public long count(Long userId, Instant now) {
